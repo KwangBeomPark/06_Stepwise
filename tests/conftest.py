@@ -16,13 +16,15 @@ def isolated_user_data(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def isolated_working_directory(tmp_path, monkeypatch):
+def isolated_working_directory(tmp_path):
     """Relative result paths from runner tests must stay in a disposable folder."""
-    monkeypatch.chdir(tmp_path)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(tmp_path)
+        yield
 
 
 @pytest.fixture(autouse=True)
-def non_interactive_unsaved_prompt(monkeypatch):
+def non_interactive_unsaved_prompt():
     """Answer the unsaved-changes prompt with Discard so closing never blocks on a modal.
 
     Tests that exercise the prompt override ``_prompt_unsaved_changes`` per instance.
@@ -31,11 +33,13 @@ def non_interactive_unsaved_prompt(monkeypatch):
 
     from stepwise.ui.main_window import MainWindow
 
-    monkeypatch.setattr(
-        MainWindow,
-        "_prompt_unsaved_changes",
-        lambda self: QMessageBox.StandardButton.Discard,
-    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            MainWindow,
+            "_prompt_unsaved_changes",
+            lambda self: QMessageBox.StandardButton.Discard,
+        )
+        yield
 
 
 @pytest.fixture(autouse=True)

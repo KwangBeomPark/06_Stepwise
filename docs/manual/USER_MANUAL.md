@@ -122,6 +122,23 @@ Running hundreds of records unattended is safe and transparent.
 
 ---
 
+## ✨ 6. Key Productivity & Safety Features (v0.5)
+
+- **Workflow Editing**: Supports Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), multi-select **Drag-and-Drop reordering**, right-click **Group / Ungroup**, action search, and instant single-step testing.
+- **Multi-Monitor & Window Alignment**:
+  - While capturing with `F8` (Pick Coordinates), `Ctrl+F8` (Pick UI Element), or `F9` (Capture Image), press **`Tab`** to switch between monitors on multi-monitor / mixed-DPI setups.
+  - Add a **Window Bounds (`window_set_bounds`)** step in `SETUP` to snap the target application to a consistent position and size before running.
+- **Execution Control & Overnight Scheduling**:
+  - Press **`F11`** to pause/resume during a run, or **`F12`** for an instant emergency stop.
+  - Use **[⏰ Schedule]** (Armed Mode) with **Anti-Lock Jiggler** and **Webhook Notifications** for unattended overnight Cloud PC batches.
+- **Shared-Folder Safety & Excel Export**:
+  - Opening a macro on a shared drive creates a `.lock` file to prevent concurrent overwrites; on read-only folders, Stepwise opens it in **`[Read-Only]`** mode and prompts Save As.
+  - Export execution results cleanly into a new Excel (`.xlsx`) workbook from Data Preview without touching the original spreadsheet.
+- **Language, Themes & Verified Updates**:
+  - Toggle Korean/English and Dark/Light themes live from the toolbar, and check for Authenticode-verified updates from the Help menu.
+
+---
+
 ## ❓ Frequently Asked Questions (FAQ)
 
 **Q1. Should I store passwords in macro steps?**  

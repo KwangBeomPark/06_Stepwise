@@ -46,7 +46,9 @@ def main() -> None:
         try:
             import ctypes
 
-            app_id = "stepwise.desktop.macro.automation.0.4.0"
+            from stepwise import __version__
+
+            app_id = f"stepwise.desktop.macro.automation.{__version__}"
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
             # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
             if hasattr(ctypes.windll.user32, "SetProcessDpiAwarenessContext"):

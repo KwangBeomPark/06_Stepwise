@@ -676,9 +676,11 @@ def execute_selector_or_simulate_click(
     clicks: int = 1,
     click_method: str = "hardware",
     row_data: dict[str, Any] | None = None,
+    click_fn: Any = None,
 ) -> tuple[bool, str]:
     """Unified handler for Click action supporting Coordinates/Selector and Hardware/Simulate."""
-    from stepwise.services.input_win import click_at
+    if click_fn is None:
+        from stepwise.services.input_win import click_at as click_fn
 
     target_hwnd = 0
     use_bm_click = False
@@ -686,11 +688,11 @@ def execute_selector_or_simulate_click(
 
     if target_mode == "selector":
         if not selector:
-            return False, "Target mode is set to UI Selector, but no selector is configured."
+            return False, "Target mode is UI Selector, but no valid selector is configured."
         try:
-            elem = resolve_selector(selector, row_data=row_data, exclude_self=True)
+            elem = resolve_selector(dict(selector), row_data=row_data or {}, exclude_self=True)
         except Exception as e:
-            return False, str(e)
+            return False, f"UI Selector resolution failed: {e}"
         target_x, target_y = elem.target_point()
         target_hwnd = elem.hwnd
         use_bm_click = elem.control_type == "Button" and elem.hwnd != elem.root_hwnd
@@ -700,11 +702,11 @@ def execute_selector_or_simulate_click(
             pt = wintypes.POINT(target_x, target_y)
             target_hwnd = int(user32.WindowFromPoint(pt) or 0)
             if not target_hwnd:
-                return False, f"No window found at ({target_x}, {target_y}) for Simulate Click."
+                return False, f"No target window found at ({target_x}, {target_y}) for Simulate Click."
             cls_name = get_class_name(target_hwnd)
             use_bm_click = infer_control_type(target_hwnd, cls_name) == "Button"
 
-        return simulate_click_at_hwnd(
+        ok_sim, sim_err = simulate_click_at_hwnd(
             hwnd=target_hwnd,
             screen_x=target_x,
             screen_y=target_y,
@@ -712,8 +714,11 @@ def execute_selector_or_simulate_click(
             clicks=clicks,
             use_bm_click=use_bm_click,
         )
+        if not ok_sim:
+            return False, f"Simulate Click failed: {sim_err}"
+        return True, ""
 
-    if not click_at(target_x, target_y, button=button, clicks=clicks):
+    if not click_fn(target_x, target_y, button=button, clicks=clicks):
         return (
             False,
             "The mouse could not reach or click the target. Check the screen coordinates and application permissions.",

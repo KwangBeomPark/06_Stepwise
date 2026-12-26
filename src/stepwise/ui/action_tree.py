@@ -11,9 +11,10 @@ Displays 3 sections (Setup / Per Row / Cleanup) in a unified tree view with:
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QFont
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QBrush, QColor, QDropEvent, QFont
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QHBoxLayout,
     QHeaderView,
@@ -115,6 +116,70 @@ def format_action_target(action: ActionItem) -> str:
     return action.type
 
 
+class _DraggableActionTree(QTreeWidget):
+    """QTreeWidget subclass that translates Drag & Drop into safe deferred model reorder events."""
+
+    items_dropped = Signal(list, object, int)  # (dragged_actions, target_data, indicator_int)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        selected = [
+            it
+            for it in self.selectedItems()
+            if isinstance(it.data(0, Qt.ItemDataRole.UserRole), ActionItem)
+        ]
+        if not selected:
+            curr = self.currentItem()
+            if curr is not None and isinstance(curr.data(0, Qt.ItemDataRole.UserRole), ActionItem):
+                selected = [curr]
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        target = self.itemAt(pos)
+        indicator = int(self.dropIndicatorPosition().value)
+        event.ignore()
+        if not selected or target is None:
+            return
+
+        # Extract plain model data before scheduling deferred emit so Qt's drag loop finishes cleanly
+        selected_ids = {it.data(0, Qt.ItemDataRole.UserRole).id for it in selected}
+        # Preserve unique actions (skipping children when their parent group is also dragged)
+        dragged_actions: list[ActionItem] = []
+        for it in selected:
+            act = it.data(0, Qt.ItemDataRole.UserRole)
+            p_node = it.parent()
+            p_data = p_node.data(0, Qt.ItemDataRole.UserRole) if p_node else None
+            if isinstance(p_data, ActionItem) and p_data.id in selected_ids:
+                continue
+            dragged_actions.append(act)
+
+        target_data = target.data(0, Qt.ItemDataRole.UserRole)
+        if isinstance(target_data, str) and target_data.startswith("empty_group_"):
+            parent_node = target.parent()
+            target_data = parent_node.data(0, Qt.ItemDataRole.UserRole) if parent_node else None
+            indicator = int(QAbstractItemView.DropIndicatorPosition.OnItem.value)
+        elif (
+            isinstance(target_data, ActionItem)
+            and target_data.type == "group"
+            and indicator == int(QAbstractItemView.DropIndicatorPosition.BelowItem.value)
+            and target.isExpanded()
+            and target.childCount() > 0
+        ):
+            # Visually, "below an expanded group header" is the first slot inside that group
+            indicator = int(QAbstractItemView.DropIndicatorPosition.OnItem.value)
+            QTimer.singleShot(
+                0,
+                lambda da=dragged_actions, td=target_data, iv=indicator: self.items_dropped.emit(
+                    da, td, iv | 0x1000
+                ),
+            )
+            return
+
+        QTimer.singleShot(
+            0,
+            lambda da=dragged_actions, td=target_data, iv=indicator: self.items_dropped.emit(
+                da, td, iv
+            ),
+        )
+
+
 class ActionTreeWidget(QWidget):
     action_selected = Signal(object)  # ActionItem | None
     macro_modified = Signal()
@@ -128,6 +193,9 @@ class ActionTreeWidget(QWidget):
     request_paste_actions = Signal()
     request_move_up = Signal(object)  # (action_item)
     request_move_down = Signal(object)  # (action_item)
+    request_group_actions = Signal(list)  # list[ActionItem]
+    request_ungroup_action = Signal(object)  # ActionItem (group)
+    request_reorder_action = Signal(object, str, object, int)  # (act, section, parent, idx)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -162,9 +230,14 @@ class ActionTreeWidget(QWidget):
         layout.addWidget(self.lbl_target)
 
         # Tree Widget
-        self.tree = QTreeWidget()
+        self.tree = _DraggableActionTree()
         self._update_headers()
-        self.tree.setDragDropMode(QTreeWidget.NoDragDrop)
+        self.tree.setDragEnabled(True)
+        self.tree.setAcceptDrops(True)
+        self.tree.setDropIndicatorShown(True)
+        self.tree.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.tree.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.tree.items_dropped.connect(self._on_tree_items_dropped)
         self.tree.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.tree.setAlternatingRowColors(True)
 
@@ -456,10 +529,27 @@ class ActionTreeWidget(QWidget):
             lambda: self.request_add_action.emit("click_image", sec_name, ins_idx, parent)
         )
 
+        act_add_wait_img = menu_add.addAction(Strings.CTX_ADD_WAIT_IMAGE)
+        act_add_wait_img.triggered.connect(
+            lambda: self.request_add_action.emit("wait_image", sec_name, ins_idx, parent)
+        )
+
+        act_add_wait_gone = menu_add.addAction(Strings.CTX_ADD_WAIT_IMAGE_GONE)
+        act_add_wait_gone.triggered.connect(
+            lambda: self.request_add_action.emit("wait_image_gone", sec_name, ins_idx, parent)
+        )
+
         act_add_win = menu_add.addAction(Strings.CTX_ADD_WINDOW)
         act_add_win.triggered.connect(
             lambda: self.request_add_action.emit("window_set_bounds", sec_name, ins_idx, parent)
         )
+
+        if parent is None:
+            menu_add.addSeparator()
+            act_add_grp = menu_add.addAction(Strings.CTX_ADD_GROUP)
+            act_add_grp.triggered.connect(
+                lambda: self.request_add_action.emit("group", sec_name, ins_idx, None)
+            )
 
         menu.addSeparator()
 
@@ -503,10 +593,93 @@ class ActionTreeWidget(QWidget):
                 act_dup = menu.addAction(f"📋 {Strings.DUPLICATE}")
                 act_dup.triggered.connect(lambda: self.request_duplicate_action.emit(data))
 
+                if data.type == "group":
+                    act_ungrp = menu.addAction(Strings.CTX_UNGROUP)
+                    act_ungrp.triggered.connect(lambda: self.request_ungroup_action.emit(data))
+
+            # Group selected non-group top-level actions
+            if self._can_group_selection(selected_acts):
+                act_grp_sel = menu.addAction(Strings.CTX_GROUP_SELECTED)
+                act_grp_sel.triggered.connect(
+                    lambda: self.request_group_actions.emit(list(selected_acts))
+                )
+
             act_del = menu.addAction(f"🗑 {Strings.DELETE}")
             act_del.triggered.connect(self._on_shortcut_delete)
 
         menu.exec(self.tree.viewport().mapToGlobal(pos))
+
+    def _can_group_selection(self, actions: list[ActionItem]) -> bool:
+        """True when all selected items are non-group actions in the same top-level section."""
+        if not actions or not self._macro:
+            return False
+        sections: set[str] = set()
+        for act in actions:
+            if act.type == "group":
+                return False
+            loc = self._macro.find_action_location(act)
+            if loc is None or loc.parent is not None:
+                return False
+            sections.add(loc.section)
+        return len(sections) == 1
+
+    def _on_tree_items_dropped(
+        self,
+        dragged_actions: list[ActionItem],
+        target_data: object,
+        indicator_val: int,
+    ) -> None:
+        """Resolve Drag & Drop target into (section, parent_group, index) and emit reorder."""
+        if not self._macro or not dragged_actions:
+            return
+        insert_top_of_group = bool(indicator_val & 0x1000)
+        raw_ind = indicator_val & ~0x1000
+
+        # Sort dragged actions in document order so multi-drag preserves order
+        ordered_all = self._macro.all_actions(include_groups=True)
+        dragged_ids = {act.id for act in dragged_actions}
+        dragged = [act for act in ordered_all if act.id in dragged_ids]
+        if not dragged:
+            return
+
+        above = int(QAbstractItemView.DropIndicatorPosition.AboveItem.value)
+        on_item = int(QAbstractItemView.DropIndicatorPosition.OnItem.value)
+
+        # Case 1: Dropped onto section header or empty section placeholder
+        for section in ("setup", "per_row", "cleanup"):
+            if target_data in (f"header_{section}", f"empty_{section}"):
+                self._emit_reorder_batch(dragged, section, None, 0)
+                return
+
+        # Case 2: Dropped on/above/below an ActionItem (including group)
+        if isinstance(target_data, ActionItem):
+            if target_data.id in dragged_ids:
+                return
+            t_loc = self._macro.find_action_location(target_data)
+            if t_loc is None:
+                return
+            if target_data.type == "group" and raw_ind == on_item:
+                if any(act.type == "group" for act in dragged):
+                    return
+                idx_in_group = 0 if insert_top_of_group else len(target_data.items)
+                self._emit_reorder_batch(dragged, t_loc.section, target_data, idx_in_group)
+                return
+            if any(act.type == "group" for act in dragged) and t_loc.parent is not None:
+                return  # Disallow dropping group inside another group
+            insert_idx = t_loc.index if raw_ind == above else t_loc.index + 1
+            self._emit_reorder_batch(dragged, t_loc.section, t_loc.parent, insert_idx)
+
+    def _emit_reorder_batch(
+        self,
+        dragged: list[ActionItem],
+        section: str,
+        parent: ActionItem | None,
+        insert_idx: int,
+    ) -> None:
+        if len(dragged) == 1:
+            self.request_reorder_action.emit(dragged[0], section, parent, insert_idx)
+            return
+        self.request_reorder_action.emit(dragged, section, parent, insert_idx)
 
     def load_macro(self, macro: Macro) -> None:
         """Load and display a macro in the tree."""
@@ -532,7 +705,11 @@ class ActionTreeWidget(QWidget):
 
         placeholder = QTreeWidgetItem(["", "", text, "", "", "", ""])
         placeholder.setData(0, Qt.ItemDataRole.UserRole, f"empty_{sec_name}")
-        placeholder.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        placeholder.setFlags(
+            Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsDropEnabled
+        )
         p_font = QFont()
         p_font.setItalic(True)
         placeholder.setFont(2, p_font)
@@ -576,7 +753,11 @@ class ActionTreeWidget(QWidget):
         # Section 1: SETUP
         setup_header = QTreeWidgetItem(["", "", Strings.SECTION_SETUP, "", "", "", ""])
         setup_header.setData(0, Qt.ItemDataRole.UserRole, "header_setup")
-        setup_header.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        setup_header.setFlags(
+            Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsDropEnabled
+        )
         setup_font = QFont()
         setup_font.setBold(True)
         setup_header.setFont(2, setup_font)
@@ -604,7 +785,11 @@ class ActionTreeWidget(QWidget):
             per_row_text += Strings.BEFORE_DATA_CONNECTED
         per_row_header = QTreeWidgetItem(["", "", per_row_text, "", "", "", ""])
         per_row_header.setData(0, Qt.ItemDataRole.UserRole, "header_per_row")
-        per_row_header.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        per_row_header.setFlags(
+            Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsDropEnabled
+        )
         per_row_header.setFont(2, setup_font)
         for col in range(7):
             per_row_header.setBackground(col, sec_bg)
@@ -622,7 +807,11 @@ class ActionTreeWidget(QWidget):
         # Section 3: CLEANUP
         cleanup_header = QTreeWidgetItem(["", "", Strings.SECTION_CLEANUP, "", "", "", ""])
         cleanup_header.setData(0, Qt.ItemDataRole.UserRole, "header_cleanup")
-        cleanup_header.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        cleanup_header.setFlags(
+            Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsDropEnabled
+        )
         cleanup_header.setFont(2, setup_font)
         for col in range(7):
             cleanup_header.setBackground(col, sec_bg)
@@ -699,7 +888,13 @@ class ActionTreeWidget(QWidget):
                 ]
             )
             group_item.setData(0, Qt.UserRole, act)
-            group_item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
+            group_item.setFlags(
+                Qt.ItemIsEnabled
+                | Qt.ItemIsSelectable
+                | Qt.ItemIsUserCheckable
+                | Qt.ItemIsDragEnabled
+                | Qt.ItemIsDropEnabled
+            )
             group_item.setCheckState(1, Qt.Checked if act.enabled else Qt.Unchecked)
             for col in range(7):
                 group_item.setForeground(col, QBrush(text_color))
@@ -733,7 +928,13 @@ class ActionTreeWidget(QWidget):
                 ]
             )
             node.setData(0, Qt.UserRole, act)
-            node.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
+            node.setFlags(
+                Qt.ItemIsEnabled
+                | Qt.ItemIsSelectable
+                | Qt.ItemIsUserCheckable
+                | Qt.ItemIsDragEnabled
+                | Qt.ItemIsDropEnabled
+            )
             node.setCheckState(1, Qt.Checked if act.enabled else Qt.Unchecked)
             for col in range(7):
                 node.setForeground(col, QBrush(text_color))

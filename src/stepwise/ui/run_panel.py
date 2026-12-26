@@ -26,7 +26,9 @@ from PySide6.QtWidgets import (
 )
 
 from stepwise.engine.timing import SpeedMode
+from stepwise.ui.display_utils import map_physical_point_to_qt
 from stepwise.ui.strings import Strings
+from stepwise.ui.theme import get_theme_tokens
 
 # Win32 Constants
 WDA_EXCLUDEFROMCAPTURE = 0x00000011
@@ -60,14 +62,6 @@ class FloatingRunPanel(QWidget):
         self._progress: tuple[int, int, int, int] = (1, 1, 0, 0)  # row, total, ok, failed
 
         self.resize(320, 200)
-        self.setStyleSheet("""
-            QWidget {
-                background-color: #0f172a;
-                color: #f8fafc;
-                border-radius: 8px;
-                font-family: "Segoe UI", sans-serif;
-            }
-        """)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
@@ -76,9 +70,7 @@ class FloatingRunPanel(QWidget):
         # Title Bar
         title_layout = QHBoxLayout()
         self.lbl_title = QLabel(Strings.RUN_PANEL_RUNNING)
-        self.lbl_title.setStyleSheet("font-weight: bold; font-size: 13px; color: #38bdf8;")
         self.lbl_speed = QLabel()
-        self.lbl_speed.setStyleSheet("color: #94a3b8; font-size: 11px;")
         title_layout.addWidget(self.lbl_title)
         title_layout.addStretch()
         title_layout.addWidget(self.lbl_speed)
@@ -93,30 +85,14 @@ class FloatingRunPanel(QWidget):
         self.prog_bar.setRange(0, 100)
         self.prog_bar.setValue(0)
         self.prog_bar.setTextVisible(True)
-        self.prog_bar.setStyleSheet("""
-            QProgressBar {
-                background-color: #334155;
-                border-radius: 4px;
-                text-align: center;
-                height: 14px;
-                color: white;
-                font-size: 10px;
-            }
-            QProgressBar::chunk {
-                background-color: #3b82f6;
-                border-radius: 4px;
-            }
-        """)
         layout.addWidget(self.prog_bar)
 
         # Current Step Label
         self.lbl_step = QLabel(Strings.RUN_PANEL_INIT)
-        self.lbl_step.setStyleSheet("color: #cbd5e1; font-size: 11px;")
         layout.addWidget(self.lbl_step)
 
         # Stats
         self.lbl_stats = QLabel()
-        self.lbl_stats.setStyleSheet("color: #4ade80; font-size: 11px; font-weight: bold;")
         layout.addWidget(self.lbl_stats)
 
         # Controls
@@ -160,6 +136,47 @@ class FloatingRunPanel(QWidget):
         # Place initially at top-right
         self._position_top_right()
 
+    def apply_theme_styles(self) -> None:
+        """Apply active Dark/Light theme tokens to the floating run panel."""
+        t = get_theme_tokens()
+        self.setStyleSheet(
+            f"""
+            QWidget {{
+                background-color: {t["bg_window"]};
+                color: {t["text"]};
+                border: 1px solid {t["border"]};
+                border-radius: 8px;
+                font-family: "Malgun Gothic", "Segoe UI", sans-serif;
+            }}
+            QLabel {{
+                border: none;
+                background: transparent;
+            }}
+            """
+        )
+        title_color = t["status_warn"] if self._is_paused else t["accent"]
+        self.lbl_title.setStyleSheet(f"font-weight: bold; font-size: 13px; color: {title_color};")
+        self.lbl_speed.setStyleSheet(f"color: {t['text_muted']}; font-size: 11px;")
+        self.lbl_step.setStyleSheet(f"color: {t['text_secondary']}; font-size: 11px;")
+        self.lbl_stats.setStyleSheet(f"color: {t['status_ok']}; font-size: 11px; font-weight: bold;")
+        self.prog_bar.setStyleSheet(
+            f"""
+            QProgressBar {{
+                background-color: {t["bg_surface"]};
+                border: 1px solid {t["border"]};
+                border-radius: 4px;
+                text-align: center;
+                height: 14px;
+                color: {t["text"]};
+                font-size: 10px;
+            }}
+            QProgressBar::chunk {{
+                background-color: {t["accent_border"]};
+                border-radius: 4px;
+            }}
+            """
+        )
+
     def showEvent(self, event: Any) -> None:
         super().showEvent(event)
         self._apply_win32_attributes()
@@ -179,29 +196,45 @@ class FloatingRunPanel(QWidget):
         except Exception:
             pass
 
-    def _position_top_right(self) -> None:
-        screen = QApplication.primaryScreen()
-        if screen:
-            geom = screen.geometry()
-            self.move(geom.width() - self.width() - 30, 40)
+    def _position_top_right(self, screen=None) -> None:
+        target_screen = screen or self.screen() or QApplication.primaryScreen()
+        if target_screen:
+            geom = target_screen.geometry()
+            self.move(geom.x() + geom.width() - self.width() - 30, geom.y() + 40)
 
-    def _position_top_left(self) -> None:
-        self.move(30, 40)
+    def _position_top_left(self, screen=None) -> None:
+        target_screen = screen or self.screen() or QApplication.primaryScreen()
+        if target_screen:
+            geom = target_screen.geometry()
+            self.move(geom.x() + 30, geom.y() + 40)
+        else:
+            self.move(30, 40)
 
-    def ensure_not_overlapping(self, target_x: int, target_y: int) -> None:
+    def ensure_not_overlapping(
+        self, target_x: int, target_y: int, *, is_physical: bool = False
+    ) -> None:
         """Move panel away if target coordinate is inside the panel area."""
+        check_x, check_y = int(target_x), int(target_y)
+        target_screen = None
+        if is_physical:
+            target_screen, check_x, check_y, _ = map_physical_point_to_qt(
+                check_x, check_y, primary_screen=QApplication.primaryScreen()
+            )
+        panel_screen = self.screen() or target_screen or QApplication.primaryScreen()
+
         rect = self.geometry()
         # Add safety margin
-        if rect.adjusted(-20, -20, 20, 20).contains(target_x, target_y):
+        if rect.adjusted(-20, -20, 20, 20).contains(check_x, check_y):
             # If currently on the right half, move left, else move right
-            screen = QApplication.primaryScreen()
-            if screen and self.x() > (screen.geometry().width() // 2):
-                self._position_top_left()
+            if panel_screen and self.x() > (
+                panel_screen.geometry().x() + panel_screen.geometry().width() // 2
+            ):
+                self._position_top_left(screen=panel_screen)
             else:
-                self._position_top_right()
+                self._position_top_right(screen=panel_screen)
 
     def retranslate_ui(self) -> None:
-        """Re-apply labels in the active language (also used at construction)."""
+        """Re-apply labels and theme colors in the active language."""
         self.lbl_title.setText(
             Strings.RUN_PANEL_PAUSED if self._is_paused else Strings.RUN_PANEL_RUNNING
         )
@@ -214,6 +247,28 @@ class FloatingRunPanel(QWidget):
         self.lbl_hotkey.setText(Strings.RUN_PANEL_F12)
         self.set_speed_text(self._speed)
         self._show_counts()
+        self.apply_theme_styles()
+
+    def reset_state(self) -> None:
+        """Reset pause and progress indicators before starting a new run."""
+        self._is_paused = False
+        self._progress = (0, 1, 0, 0)
+        self.prog_bar.setValue(0)
+        self.lbl_step.setText(Strings.RUN_PANEL_INIT)
+        self.retranslate_ui()
+
+    def set_paused(self, paused: bool) -> None:
+        """Synchronize paused display state without emitting toggle signals."""
+        self._is_paused = bool(paused)
+        t = get_theme_tokens()
+        if self._is_paused:
+            self.btn_pause.setText(f"▶ {Strings.RESUME}")
+            self.lbl_title.setText(Strings.RUN_PANEL_PAUSED)
+            self.lbl_title.setStyleSheet(f"font-weight: bold; font-size: 13px; color: {t['status_warn']};")
+        else:
+            self.btn_pause.setText(f"⏸ {Strings.PAUSE}")
+            self.lbl_title.setText(Strings.RUN_PANEL_RUNNING)
+            self.lbl_title.setStyleSheet(f"font-weight: bold; font-size: 13px; color: {t['accent']};")
 
     def _show_counts(self) -> None:
         row, total, ok_cnt, failed_cnt = self._progress
@@ -244,16 +299,10 @@ class FloatingRunPanel(QWidget):
 
     def _toggle_pause(self) -> None:
         if not self._is_paused:
-            self._is_paused = True
-            self.btn_pause.setText(f"▶ {Strings.RESUME}")
-            self.lbl_title.setText(Strings.RUN_PANEL_PAUSED)
-            self.lbl_title.setStyleSheet("font-weight: bold; font-size: 13px; color: #f59e0b;")
+            self.set_paused(True)
             self.pause_clicked.emit()
         else:
-            self._is_paused = False
-            self.btn_pause.setText(f"⏸ {Strings.PAUSE}")
-            self.lbl_title.setText(Strings.RUN_PANEL_RUNNING)
-            self.lbl_title.setStyleSheet("font-weight: bold; font-size: 13px; color: #38bdf8;")
+            self.set_paused(False)
             self.resume_clicked.emit()
 
     # Drag to reposition

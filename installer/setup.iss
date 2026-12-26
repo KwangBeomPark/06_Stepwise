@@ -2,7 +2,7 @@
 ; Standard Per-User installer for PL Suite applications (App01 ~ App10).
 
 #ifndef MyAppVersion
-#define MyAppVersion "0.5.1"
+#define MyAppVersion "0.5.2"
 #endif
 
 #define MyAppName "Stepwise"

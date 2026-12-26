@@ -42,7 +42,7 @@ class RunSummaryDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Stepwise — Execution Summary")
+        self.setWindowTitle(Strings.RUN_SUMMARY_WINDOW_TITLE)
         self.resize(500, 460)
 
         self.summary = summary
@@ -84,17 +84,20 @@ class RunSummaryDialog(QDialog):
         layout.addWidget(lbl_title)
 
         # Stats Group
-        box_stats = QGroupBox("Execution Statistics")
+        box_stats = QGroupBox(Strings.RUN_SUMMARY_STATS_GROUP)
         form_stats = QFormLayout(box_stats)
-        form_stats.addRow("Macro Name:", QLabel(summary.macro_name))
-        form_stats.addRow("Duration:", QLabel(f"{summary.duration_sec} seconds"))
-        form_stats.addRow("Total Rows:", QLabel(str(summary.total_rows)))
-        form_stats.addRow("Done Rows:", QLabel(f"<b>{summary.done_count}</b>"))
+        form_stats.addRow(Strings.RUN_SUMMARY_MACRO_NAME, QLabel(summary.macro_name))
         form_stats.addRow(
-            "Failed Rows:",
+            Strings.RUN_SUMMARY_DURATION,
+            QLabel(Strings.RUN_SUMMARY_DURATION_VALUE.format(seconds=summary.duration_sec)),
+        )
+        form_stats.addRow(Strings.RUN_SUMMARY_TOTAL_ROWS, QLabel(str(summary.total_rows)))
+        form_stats.addRow(Strings.RUN_SUMMARY_DONE_ROWS, QLabel(f"<b>{summary.done_count}</b>"))
+        form_stats.addRow(
+            Strings.RUN_SUMMARY_FAILED_ROWS,
             QLabel(f'<span style="color:{t["status_fail"]};"><b>{summary.failed_count}</b></span>'),
         )
-        form_stats.addRow("Interrupted Rows:", QLabel(str(summary.interrupted_count)))
+        form_stats.addRow(Strings.RUN_SUMMARY_INTERRUPTED_ROWS, QLabel(str(summary.interrupted_count)))
         layout.addWidget(box_stats)
 
         if summary.pending_results_path:
@@ -108,7 +111,7 @@ class RunSummaryDialog(QDialog):
 
         # Failure Details (if any)
         if summary.failure:
-            box_fail = QGroupBox("Failure Incident")
+            box_fail = QGroupBox(Strings.RUN_SUMMARY_FAILURE_GROUP)
             layout_fail = QVBoxLayout(box_fail)
 
             lbl_reason = QLabel(summary.failure.formatted_reason())
@@ -118,12 +121,12 @@ class RunSummaryDialog(QDialog):
 
             h_fail_btns = QHBoxLayout()
             if summary.failure.step_id:
-                btn_jump = QPushButton("🎯 Jump to Failed Step")
+                btn_jump = QPushButton(Strings.RUN_SUMMARY_JUMP_STEP)
                 btn_jump.clicked.connect(lambda: self._on_jump_to_step(summary.failure.step_id))
                 h_fail_btns.addWidget(btn_jump)
 
             if summary.screenshot_path and os.path.exists(summary.screenshot_path):
-                btn_shot = QPushButton("📷 Open Failure Screenshot")
+                btn_shot = QPushButton(Strings.RUN_SUMMARY_OPEN_SCREENSHOT)
                 btn_shot.clicked.connect(lambda: self._open_file(summary.screenshot_path))
                 h_fail_btns.addWidget(btn_shot)
 
@@ -149,7 +152,7 @@ class RunSummaryDialog(QDialog):
             btn_export.clicked.connect(self._export_buffered_results)
             btn_layout.addWidget(btn_export)
         if results_csv_path and os.path.exists(results_csv_path):
-            btn_csv = QPushButton("Open Results CSV")
+            btn_csv = QPushButton(Strings.RUN_SUMMARY_OPEN_CSV)
             btn_csv.clicked.connect(lambda: self._open_file(results_csv_path))
             btn_layout.addWidget(btn_csv)
 
@@ -158,7 +161,7 @@ class RunSummaryDialog(QDialog):
             btn_layout.addWidget(btn_folder)
 
         btn_layout.addStretch()
-        btn_close = QPushButton("Close")
+        btn_close = QPushButton(Strings.RUN_SUMMARY_CLOSE)
         btn_close.clicked.connect(self.accept)
         btn_layout.addWidget(btn_close)
         layout.addLayout(btn_layout)

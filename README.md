@@ -40,23 +40,32 @@ In enterprise environments, operational teams manually key in hundreds of journa
 
 ### 1. 3-Section Pipeline (Setup / Per Row / Cleanup)
 Workflows are structured into an intuitive, sequential 3-part hierarchy:
-- **Setup (1x Init)**: Open ERP application, enter T-Code, and prepare target screens.
+- **Setup (1x Init)**: Align target windows (`window_set_bounds`), enter T-Codes, and prepare target screens.
 - **Per Row (Loop)**: Automatically iterate over each row of an Excel/CSV file, substituting `{Variables}` into form inputs and click targets.
 - **Cleanup (1x Teardown)**: Finalize batch reports, save session state, and cleanly close windows.
 
 ### 2. Guard & Verify Image Safety (Computer Vision Validation)
 - **Guard (Pre-action Check)**: Verifies that prerequisite dialogs or elements are visible before attempting input.
 - **Verify (Post-action Check)**: Validates that expected completion banners or confirmation dialogs have appeared.
-- **Interactive Capture Helpers**: Press `F8` to pick screen coordinates instantly or `F9` to freeze the display and drag-select template match areas.
+- **Multi-Monitor Capture Helpers**: Press `F8` to pick coordinates, `Ctrl+F8` for UI Element Selectors, or `F9` to freeze the display and drag-capture template areas (`Tab` switches monitors on multi-monitor / mixed-DPI setups).
 
 ### 3. Fail-Fast & Non-Destructive Results
 - If an unexpected screen or timeout occurs, Stepwise **halts immediately** rather than guessing or double-clicking.
 - Source data files (`.xlsx`, `.csv`) are **never modified or corrupted**.
-- Real-time row-by-row status and failure diagnostic screenshots are logged directly to a standalone Results CSV, enabling instantaneous **Resume Execution** from the pending row.
+- Real-time row-by-row status, failure diagnostic screenshots, and safe Excel (`.xlsx`) result exports enable instantaneous **Resume Execution** from any pending or failed row.
 
-### 4. Smart Speed Control & F12 Emergency Stop
-- Seamlessly adjust global timing delays on high-latency remote desktops with one click: **Normal / Slow (+0.5s) / Very Slow (+1.0s)**.
-- Press **F12** at any moment for an instant, zero-latency emergency shutdown.
+### 4. Smart Speed Control, Scheduling & F12 Emergency Stop
+- Adjust global timing delays on high-latency remote desktops with one click: **Normal / Slow (+0.5s) / Very Slow (+1.0s)**, pause/resume via **F11**, or halt immediately via **F12**.
+- **Night-Shift Scheduler (Armed Mode)** with **Anti-Lock Jiggler** and **Webhook Notifications** supports unattended Cloud PC runs.
+
+---
+
+## ✨ Key Editing & Collaboration Features (v0.5.2)
+
+- **Rich Visual Editor**: Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), multi-select Drag-and-Drop reordering, Group/Ungroup, inline search, and live single-step testing.
+- **Bilingual UI & Adaptive Themes**: Full Korean / English switching and Dark / Light themes with semantic color tokens.
+- **Safe Team Collaboration**: Cross-process `.lock` file coordination with session heartbeat, read-only fallback on read-only network shares, external-modification detection before save, and atomic `.swm` / `.json` saves.
+- **Built-in Verified Updates**: Non-blocking GitHub release checks with SHA-256 checksum and Windows Authenticode signature verification.
 
 ---
 
@@ -72,7 +81,7 @@ Workflows are structured into an intuitive, sequential 3-part hierarchy:
 
 ### 1. Install via User Installer (For General Users)
 Installs cleanly into user space (`%LOCALAPPDATA%\Programs\Stepwise`) without requiring IT administrator rights.
-- Download the installer from [GitHub Releases](https://github.com/KwangBeomPark/06_Stepwise/releases).
+- Download `App06_Stepwise_Setup_v<version>.exe` from [GitHub Releases](https://github.com/KwangBeomPark/06_Stepwise/releases).
 - Launch `Stepwise` directly from your Desktop shortcut or Start Menu.
 
 ### 2. Run from Source (For Developers)
@@ -89,20 +98,20 @@ pip install -r requirements.txt
 # 3. Launch application
 python -m stepwise
 ```
-*(Alternatively, simply double-click [run_app.bat](run_app.bat) to launch the app automatically).*
+*(Alternatively, double-click [run_app.bat](run_app.bat) to launch the app automatically).*
 
 ---
 
-## 🧪 Quality Gates & Verification
+## 🧪 Quality Gates & Verification (v0.5.2)
 
-Stepwise is engineered to rigorous quality and reliability standards:
+Stepwise is verified against automated test, lint, and packaging contracts:
 
 | Inspection Area | Tooling | Result | Details |
 | :--- | :--- | :---: | :--- |
-| **Unit & Integration Tests** | `pytest` | **42 / 42 PASSED** | Models, variable substitution, Win32 SendInput, template matcher, and runner |
-| **Code Style & Linting** | `ruff` | **0 Warnings, 0 Errors** | Strict PEP 8 & modern Python clean code conventions |
-| **Windows OS Spikes** | Win32 API | **9 / 9 PASSED** | DPI scaling, virtual screen capture, session lock events, F12 global hotkey |
-| **Packaging & Installer** | PyInstaller + Inno Setup | **SUCCESS** | Standalone installer (`Stepwise-Setup-0.1.0.exe`, 71.5 MB) generated |
+| **Unit & Integration Tests** | `pytest` | **383 / 383 PASSED** | Core models/schema/packages, Win32 input/window/locks, OpenCV matcher, runner, multi-monitor & PySide6 UI |
+| **Code Style & Linting** | `ruff` | **0 Warnings, 0 Errors** | Strict PEP 8, modern Python 3.12+ idioms, and import/bugbear rules |
+| **Windows OS Spikes** | Win32 API | **9 / 9 PASSED** | Per-Monitor DPI scaling, virtual screen capture, session lock detection, F12 global hotkey |
+| **Packaging & Installer** | PyInstaller + Inno Setup | **3-Asset Signed Contract** | Per-user installer `App06_Stepwise_Setup_v<version>.exe` + `build-manifest.v<version>.json` + `SHA256SUMS.v<version>.txt` |
 
 ---
 
@@ -111,29 +120,42 @@ Stepwise is engineered to rigorous quality and reliability standards:
 ```text
 06_Stepwise/
 ├── assets/
-│   └── images/              # High-fidelity visual diagrams & banners
+│   ├── icons/               # Application icons (.ico / .png)
+│   └── images/              # Visual diagrams & documentation banners
 ├── docs/
+│   ├── CODE_MAP.md          # Public architecture & module contract map
+│   ├── USER_DATA.md         # Backup & verified restore contract
+│   ├── manual/              # User manuals (EN / KO / PL)
 │   ├── it-request.md        # Corporate IT & EDR security whitelist request
 │   └── m0-report.md         # Windows OS spike & technical validation report
 ├── installer/
-│   ├── setup.iss            # Canonical non-admin installer definition
-│   ├── stepwise.iss         # Compatibility include of setup.iss
-│   └── stepwise.spec        # PyInstaller onedir optimization bundle spec
-├── release/dist/
-│   └── Stepwise-Setup-0.1.0.exe # Standalone distribution installer
+│   ├── setup.iss            # Canonical non-admin Inno Setup definition
+│   ├── stepwise.iss         # Compatibility include wrapper for setup.iss
+│   └── stepwise.spec        # PyInstaller onedir bundle specification
+├── scripts/
+│   ├── build.ps1            # Isolated unsigned build & provenance generator
+│   ├── sign.ps1             # Interactive smartcard signing & optional publish
+│   ├── release_helpers.ps1  # Artifact verification & GitHub draft-release helpers
+│   └── Manage-UserData.ps1  # UserSetting backup & verified restore tool
 ├── src/stepwise/
-│   ├── app.py / __main__.py # Application entry point & Qt initialization
-│   ├── cli.py               # Standalone headless / CLI runner
-│   ├── core/                # Data models, schema, .swm package, variable interpolation
-│   ├── engine/              # 3-section execution engine, timing, real-time results CSV
-│   ├── services/            # Win32 SendInput, DPI/capture, OpenCV matcher, hotkeys
-│   └── ui/                  # PySide6 modern UI (Action tree, dynamic properties, HUD)
-├── tests/                   # pytest unit and integration test suite
-├── tools/
-│   ├── dummy_erp.py         # Mock ERP simulator for end-to-end integration validation
-│   └── spike/               # Standalone Win32 spike verification scripts
-└── stepwise-dev-guide.md    # Complete technical design & development specification
+│   ├── app.py / __main__.py # Application entry point, Per-Monitor V2 DPI & Qt init
+│   ├── cli.py               # Standalone headless / CLI runner (.swm/.json + .xlsx/.csv)
+│   ├── core/                # Models, action registry, domain errors, schema, .swm/.json I/O, variables
+│   ├── engine/              # 3-section runner, action handlers, timing, preflight, results CSV
+│   ├── services/            # Win32 SendInput, window/UIA, multi-monitor capture, OpenCV matcher, locks, updater
+│   └── ui/                  # PySide6 UI (MainWindow + controllers, ActionTree, PropertyBuilders, dialogs, EN/KO, themes)
+├── tests/                   # pytest unit/UI suite & PowerShell release/backup tests
+├── RELEASE_CHECKLIST.md     # Release verification & signing checklist
+└── stepwise-dev-guide.md    # Original technical design & milestone specification
 ```
+
+---
+
+## 📦 Backup, Standardization & Release
+
+- **Architecture & Standards**: See [Public code map](docs/CODE_MAP.md) and [Suite standardization](docs/SUITE_STANDARDIZATION.md).
+- **Backup & Verified Restore**: [Backup and verified restore](docs/USER_DATA.md) covers the complete `UserSetting` folder including default results (`-SettingsOnly` excludes default results; custom folders and source Excel/CSV require separate backups). Use the Windows PowerShell [backup tool](scripts/Manage-UserData.ps1). Settings save failures stay visible and keep the dialog open (see [settings, layout and UI verification](docs/STANDARDIZATION_PHASE3_5_REVIEW.md)).
+- **Signed Release Pipeline**: Run `scripts/build.ps1` to create a unique `build/unsigned` bundle from a clean commit, then run `scripts/sign.ps1 -BuildRoot <printed-directory> -CertificateThumbprint <your-certificate-thumbprint>` in your interactive signing session. It signs the application before packaging and verifies three versioned assets (`App06_Stepwise_Setup_v<version>.exe`, `build-manifest.v<version>.json`, `SHA256SUMS.v<version>.txt`) without generating installer aliases or portable ZIPs. GitHub publication requires the separate `-Publish` switch and an existing remote tag at the same commit. See the current [release checklist](RELEASE_CHECKLIST.md).
 
 ---
 
@@ -148,15 +170,3 @@ Having experienced firsthand the exhaustion and risks of manual data entry in le
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
-
-
-Shared installation, settings, release goals, and current exceptions are documented in [Suite standardization](docs/SUITE_STANDARDIZATION.md).
-
-[Public code map](docs/CODE_MAP.md) explains the app's paths and module responsibilities.
-[Backup and verified restore](docs/USER_DATA.md) covers the complete UserSetting folder,
-including results by default; `-SettingsOnly` excludes default results. Custom macro/result
-folders and source Excel/CSV require separate backups. Use the Windows PowerShell
-[backup tool](scripts/Manage-UserData.ps1). Settings save failures stay visible and keep the dialog open.
-See [settings, layout and UI verification](docs/STANDARDIZATION_PHASE3_5_REVIEW.md).
-
-Release preparation separates unsigned builds from official files. Run `scripts/build.ps1` to create a unique `build/unsigned` bundle; after committing and rebuilding, run `scripts/sign.ps1 -BuildRoot <printed-directory> -CertificateThumbprint <your-certificate-thumbprint>` in your interactive signing session. It signs the application before packaging and creates one installer, `App06_Stepwise_Setup_v<version>.exe`, with `build-manifest.v<version>.json` and `SHA256SUMS.v<version>.txt`. No installer alias or portable ZIP is generated. Version-specific metadata preserves existing generic ledgers. GitHub publication requires the separate `-Publish` switch and an existing remote tag at the same commit. Existing remote assets are compared and only missing matching assets are added. See the current [release checklist](RELEASE_CHECKLIST.md).

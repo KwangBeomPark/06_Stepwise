@@ -321,6 +321,7 @@ class Strings:
     DELETE_MACRO = "Delete"
     OPEN_FOLDER = "Open Library Folder"
     LOCKED_BY_USER = "Being edited by {user} on {machine}"
+    LOCKED_GENERIC = "Locked"
     STALE_LOCK = "Stale lock by {user} (Take over?)"
 
     # Task Scheduler (Armed Night-Shift Mode)
@@ -383,6 +384,9 @@ class Strings:
     UPDATE_DOWNLOAD_BTN = "Download Update"
     UPDATE_DOWNLOADING = "Downloading... {progress}% ({speed})"
     UPDATE_VERIFYING = "Verifying Authenticode signature and integrity..."
+    UPDATE_VERIFY_OK = "Verified Authenticode Digital Signature & Checksum"
+    UPDATE_VERSION_COMPARISON = "Current: v{current}  ➜  Latest: v{latest}"
+    UPDATE_NO_RELEASE_NOTES = "No release notes provided."
     UPDATE_READY_INSTALL_BTN = "Install and Restart"
     UPDATE_LATER_BTN = "Later"
     UPDATE_VIEW_RELEASE = "View on GitHub"
@@ -390,6 +394,7 @@ class Strings:
     UPDATE_BLOCKED_ARMED = "Cannot install while night scheduler is armed. Disarm scheduler first."
     UPDATE_VERIFY_FAILED = "Verification failed: {error}"
     UPDATE_DOWNLOAD_FAILED = "Download failed: {error}"
+    UPDATE_LAUNCH_FAILED = "Error launching installer: {error}"
     UPDATE_RATE_LIMITED = "GitHub rate limit exceeded. Please try again later."
     UPDATE_DEV_MODE_NOTICE = "Running in development or portable mode. Direct in-place install is disabled; download the installer from GitHub."
 
@@ -579,6 +584,210 @@ class Strings:
     TARGET_SECTION_CLEANUP = "CLEANUP"
     NO_MACRO_LOADED = "🎯 No macro loaded"
 
+    # Additional action tree & authoring UX
+    CTX_ADD_WAIT_IMAGE = "👁 Add Wait for image"
+    CTX_ADD_WAIT_IMAGE_GONE = "⏳ Add Wait until image disappears"
+    CTX_ADD_GROUP = "📁 Add Group"
+    CTX_GROUP_SELECTED = "📁 Group Selected Steps"
+    CTX_UNGROUP = "📂 Ungroup"
+    BTN_ADD_MORE = "➕ More ▾"
+    UNDO = "Undo"
+    REDO = "Redo"
+    UNDO_DONE = "Undid last edit."
+    REDO_DONE = "Redid edit."
+    NOTHING_TO_UNDO = "Nothing to undo."
+    NOTHING_TO_REDO = "Nothing to redo."
+    GROUP_DEFAULT_NAME = "Step Group"
+
+    # Advanced image parameters & Guard/Verify capture
+    IMG_ADV_TOGGLE = "Advanced Image Options"
+    IMG_CONFIDENCE_LABEL = "Confidence:"
+    IMG_CONFIDENCE_DEFAULT = "Macro default"
+    IMG_OFFSET_LABEL = "Click Offset (X, Y):"
+    IMG_REGION_LABEL = "Search Region:"
+    IMG_REGION_FULL = "Full screen"
+    IMG_REGION_CLEAR = "Reset to Full"
+    IMG_AFTER_FOUND_LABEL = "Wait After Found (s):"
+    IMG_STABLE_FOR_LABEL = "Stable For (s):"
+    IMG_APPEAR_GRACE_LABEL = "Appear Grace (s):"
+    IMG_AFTER_GONE_LABEL = "Wait After Gone (s):"
+    CAPTURE_SHORT_BTN = "📷 Capture"
+
+    # Settings Dialog localization
+    SETTINGS_DIALOG_TITLE = "Stepwise Settings"
+    SETTINGS_TAB_GENERAL = "General"
+    SETTINGS_TAB_HOTKEYS = "Hotkeys"
+    SETTINGS_TAB_TIMING = "Timing & Image"
+    SETTINGS_TAB_ABOUT = "About"
+    SETTINGS_LABEL_LANG = "Language / 언어:"
+    SETTINGS_LABEL_THEME = "Theme / 테마:"
+    SETTINGS_LABEL_LIBRARY = "Library Folder:"
+    SETTINGS_LABEL_RESULTS = "Results Folder:"
+    SETTINGS_LABEL_COUNTDOWN = "Countdown (seconds):"
+    SETTINGS_BTN_BROWSE = "Browse..."
+    SETTINGS_HK_STOP = "Emergency Stop:"
+    SETTINGS_HK_PAUSE = "Pause / Resume:"
+    SETTINGS_HK_PICK = "Pick Coordinates:"
+    SETTINGS_HK_CAPTURE = "Capture Image:"
+    SETTINGS_HK_READONLY_NOTE = "Built-in global & editor hotkeys (fixed for reliability)."
+    SETTINGS_WAIT_BEFORE = "Default wait before (s):"
+    SETTINGS_POLL_INTERVAL = "Image poll interval (s):"
+    SETTINGS_CONF_PRESET = "Confidence Preset:"
+    SETTINGS_CONF_STRICT = "Strict (0.95)"
+    SETTINGS_CONF_NORMAL = "Normal (0.90)"
+    SETTINGS_CONF_LOOSE = "Loose (0.85)"
+    SETTINGS_CONF_CUSTOM = "Custom ({val:.2f})"
+    SETTINGS_BTN_SAVE = "Save Settings"
+    SETTINGS_BTN_CANCEL = "Cancel"
+    SETTINGS_SELECT_DIR = "Select Directory"
+    SETTINGS_ABOUT_UPDATE_GROUP = "Auto-Update (GitHub Releases)"
+
+    # Run Summary Dialog localization
+    RUN_SUMMARY_WINDOW_TITLE = "Stepwise — Execution Summary"
+    RUN_SUMMARY_STATS_GROUP = "Execution Statistics"
+    RUN_SUMMARY_MACRO_NAME = "Macro Name:"
+    RUN_SUMMARY_DURATION = "Duration:"
+    RUN_SUMMARY_DURATION_VALUE = "{seconds} seconds"
+    RUN_SUMMARY_TOTAL_ROWS = "Total Rows:"
+    RUN_SUMMARY_DONE_ROWS = "Done Rows:"
+    RUN_SUMMARY_FAILED_ROWS = "Failed Rows:"
+    RUN_SUMMARY_INTERRUPTED_ROWS = "Interrupted Rows:"
+    RUN_SUMMARY_FAILURE_GROUP = "Failure Incident"
+    RUN_SUMMARY_JUMP_STEP = "🎯 Jump to Failed Step"
+    RUN_SUMMARY_OPEN_SCREENSHOT = "📷 Open Failure Screenshot"
+    RUN_SUMMARY_OPEN_CSV = "Open Results CSV"
+    RUN_SUMMARY_CLOSE = "Close"
+
+    # Schedule Pre-Arm Diagnostics localization (service -> UI decoupled)
+    DIAG_PREFLIGHT_OK = 'Macro "{name}" preflight passed ({rows} rows ready)'
+    DIAG_SCREEN_BUFFER_OK = "Interactive Desktop Buffer Active ({width}x{height} @{scale}%)"
+    DIAG_SCREEN_BUFFER_FAIL = "Interactive screen capture unavailable"
+    DIAG_RDP_IDLE_POLICY = "RDP Session Idle Policy detected ({minutes} min)"
+    DIAG_RDP_IDLE_POLICY_DETAIL = (
+        "Group Policy sets MaxIdleTime on this machine. SetThreadExecutionState "
+        "prevents display sleep, but does not reset server-side RDP input idle "
+        "cutoffs. Keep the RDP client window open and schedule within the policy limit."
+    )
+    DIAG_RDP_IDLE_OK = "RDP Session Idle Policy: No forced idle cutoff detected"
+    DIAG_INACTIVITY_LOCK_POLICY = "System Inactivity Lock Policy detected ({minutes} min)"
+    DIAG_INACTIVITY_LOCK_POLICY_DETAIL = (
+        "System security policy defines InactivityTimeoutSecs. Note that "
+        "SetThreadExecutionState prevents display sleep but cannot bypass "
+        "mandatory security lock policies."
+    )
+    DIAG_REBOOT_PENDING = "Windows Update Reboot Pending"
+    DIAG_REBOOT_PENDING_DETAIL = (
+        "Windows has a pending update reboot. Consider rebooting now before "
+        "leaving the Cloud PC overnight."
+    )
+    DIAG_REBOOT_OK = "Windows Update State: No pending forced reboot detected"
+
+    # Macro Library management & Collaborative Lock
+    LIB_CTX_RENAME = "✏️ Rename Macro..."
+    LIB_CTX_DELETE = "🗑 Delete Macro"
+    LIB_CTX_REFRESH = "🔄 Refresh List"
+    LIB_CTX_OPEN_FOLDER = "📂 Open Library Folder"
+    LIB_RENAME_TITLE = "Rename Macro"
+    LIB_RENAME_PROMPT = "Enter new macro name:"
+    LIB_DELETE_TITLE = "Delete Macro"
+    LIB_DELETE_CONFIRM = 'Delete macro "{name}" permanently?'
+    LIB_OP_ERROR_TITLE = "Library Error"
+    LOCK_CONFLICT_TITLE = "Macro Locked by Another User"
+    LOCK_CONFLICT_MSG = (
+        '"{name}" is currently being edited by {user} on {machine}.\n'
+        "Opening it anyway may cause conflicting saves. Take over the edit lock?"
+    )
+    LOCK_SAVE_CONFLICT_MSG = (
+        '"{name}" is locked by {user} on {machine}.\n'
+        "Overwrite it and take over the edit lock?"
+    )
+    LOCK_MODIFY_BLOCKED = 'Cannot modify "{name}": currently locked by {user} ({machine}).'
+    LOCK_LOST_NOTICE = 'Edit lock for "{name}" was taken over by another session.'
+    ISSUE_HOTKEY_CONFLICT = "Key step uses reserved global hotkey ({key})."
+    ISSUE_HOTKEY_CONFLICT_DETAILS = (
+        "Pressing F12 aborts execution immediately; F11 pause/resume hotkey will be auto-disabled when F11 key steps are present."
+    )
+
+    # Macro Properties Dialog
+    MACRO_PROPS_MENU = "Macro Properties..."
+    MACRO_PROPS_TITLE = "Macro Properties & Defaults"
+    MACRO_PROPS_NAME = "Macro Name:"
+    MACRO_PROPS_DESC = "Description:"
+    MACRO_PROPS_TYPE_MODE = "Default Type Mode:"
+    MACRO_PROPS_SAVED = "Macro properties updated."
+    CAPTURE_MONITOR_BADGE = "Monitor {idx}/{total} · Press Tab to switch"
+    UPDATE_RATE_LIMIT_TITLE = "GitHub Rate Limit"
+    UPDATE_CHECK_FAILED_TITLE = "Update Check Failed"
+    UPDATE_CHECK_OTHER_MSG = "Check completed: {status}"
+
+    # C5 Localization — Window Align, Property Builders, & Main Window status/menus
+    ALIGN_DIALOG_WINDOW_PLACEHOLDER = "Select active application window..."
+    WINDOW_WIDTH_LABEL = "Width:"
+    WINDOW_HEIGHT_LABEL = "Height:"
+    WINDOW_MODE_LABEL = "Mode:"
+    WINDOW_TITLE_PLACEHOLDER = "Target window title (e.g. SAP, Excel, Chrome)"
+    WINDOW_NONE_FOUND_TITLE = "No Windows Found"
+    WINDOW_NONE_FOUND_MSG = "No other visible application windows were detected."
+    WINDOW_SELECT_TITLE = "Select Window"
+    WINDOW_SELECT_PROMPT = "Choose active application window:"
+    NOTE_PLACEHOLDER = "User description or intent"
+    TEXT_PLACEHOLDER = "Enter text or {ColumnName}"
+    KEYS_PLACEHOLDER = "e.g. enter, tab, ctrl+s, esc"
+    SELECTOR_GROUP_TITLE = "🎯 UI Element Selector"
+    SELECTOR_WIN_PLACEHOLDER = "e.g. SAP*, Order Entry*"
+    SELECTOR_TYPE_PLACEHOLDER = "e.g. Button, Edit"
+    SELECTOR_AID_PLACEHOLDER = "Control / Automation ID"
+    SELECTOR_NAME_PLACEHOLDER = "Button text or {Column}"
+    SELECTOR_CLS_PLACEHOLDER = "Win32 Class Name"
+    LOAD_ERROR_TITLE = "Load Error"
+    LOAD_ERROR_MSG = "Failed to load macro:\n{error}"
+    SAVE_MACRO_DIALOG_TITLE = "Save Macro"
+    MATCH_TEST_TITLE = "Image Match Test"
+    MATCH_TEST_NO_IMAGE = "No template image specified for this action."
+    MATCH_TEST_NOT_FOUND = "Template image file not found:\n{path}"
+    MATCH_TEST_FOUND_STATUS = "Match found at ({x}, {y}) confidence: {conf:.2f} ✅"
+    MATCH_TEST_FAIL_STATUS = "Image match failed: template not found on screen ❌"
+    MATCH_TEST_FAILED_MSG = "Target image was not found on screen with current confidence."
+    MATCH_TEST_ERROR_MSG = "Error during image matching:\n{error}"
+    STEP_TEST_FAIL_TITLE = "Step Test Failed"
+    STEP_TEST_FAIL_MSG = "Execution error:\n{error}"
+    SELECTOR_VAL_TITLE = "UI Selector Validation"
+    SETTINGS_SAVED_STATUS = "Settings saved."
+    STATUS_ADDED_STEP = "Added {type} to {section}"
+    STATUS_MOVED_SECTION = "Moved step to {section}"
+    STATUS_DUPLICATED_STEP = "Duplicated {type} step"
+    STATUS_MOVED_UP = "Moved step up"
+    STATUS_MOVED_DOWN = "Moved step down"
+    STATUS_NO_FAILED_RETRY = "No failed rows to retry."
+    STATUS_LOADED_MACRO = "Loaded: {name}"
+    STATUS_SAVED_MACRO = "Saved: {name}"
+    STATUS_PICKED_COORDS = "Picked coordinate: ({x}, {y})"
+    STATUS_PICKED_ELEMENT = "Picked UI Element: [{ctrl}] {name} at ({x}, {y})"
+    STATUS_CAPTURED_IMAGE = "Captured image: {path}"
+    MENU_MACRO = "&Macro"
+    MENU_HELP = "&Help"
+    MENU_ABOUT = "&About Stepwise..."
+    LOCK_ACQUIRE_FAILED = 'Could not acquire edit lock for "{name}":\n{error}'
+    LOCK_READONLY_TITLE = "Opened Read-Only"
+    LOCK_READONLY_OPEN_MSG = (
+        'Could not create an edit lock for "{name}" ({error}).\n'
+        "The macro was opened in read-only mode. Saving will prompt you to save a copy."
+    )
+    READONLY_BADGE = "[Read-Only]"
+    EXTERNAL_MODIFIED_TITLE = "File Modified Externally"
+    EXTERNAL_MODIFIED_MSG = (
+        '"{name}" was modified on disk after you opened it.\n'
+        "Overwrite the external changes anyway?"
+    )
+    STATUS_SHOW_CROSSHAIR = "Displaying target coordinate ({x}, {y}) on screen (1.5s)..."
+    STATUS_TESTING_STEP = "Executing step '{type}' immediately..."
+    STATUS_TEST_STEP_OK = "Step '{type}' executed successfully! ✅"
+    STATUS_SELECTOR_MATCHED = "Selector matched uniquely at ({x}, {y}): {label} ✅"
+    STATUS_SELECTOR_FAILED = "Selector validation failed: {error} ❌"
+    STATUS_CONNECTED_DATA = "Connected data: {file} ({rows} rows)"
+    STATUS_ROW_MARKED = "Row #{row} marked as {status}"
+    STATUS_ROW_NOT_IN_DATA = "Cannot run row #{row}: row is not in the loaded data."
+
     class Tooltips:
         """Centralized rich HTML tooltips (SuperTips) for key UI interactions."""
 
@@ -693,6 +902,16 @@ class Strings:
             "Add Window Bounds",
             "Enforces target application window position and size (e.g. Align to 0,0 at 1280x800).",
             tip="Essential in SETUP to ensure consistent coordinates across different monitors.",
+        )
+        MOVE_UP = card(
+            "Move Step Up",
+            "Moves the selected step up within its section or group.",
+            shortcut="Alt+Up",
+        )
+        MOVE_DOWN = card(
+            "Move Step Down",
+            "Moves the selected step down within its section or group.",
+            shortcut="Alt+Down",
         )
         DELETE_ACTION = card(
             "Delete Action",
@@ -1039,6 +1258,7 @@ _KO_STRINGS: dict[str, str] = {
     "DELETE_MACRO": "삭제",
     "OPEN_FOLDER": "라이브러리 폴더 열기",
     "LOCKED_BY_USER": "{machine}의 {user}님이 편집 중",
+    "LOCKED_GENERIC": "편집 잠금됨",
     "STALE_LOCK": "{user}님의 오래된 잠금 (인수하시겠습니까?)",
     "SCHEDULER_TITLE": "야간 무인 예약 실행기 (Armed Mode)",
     "SCHEDULER_SUBTITLE": "Cloud PC 디스플레이 절전을 방지하며 지정된 시각에 매크로를 자동 실행합니다.",
@@ -1093,6 +1313,9 @@ _KO_STRINGS: dict[str, str] = {
     "UPDATE_DOWNLOAD_BTN": "업데이트 다운로드",
     "UPDATE_DOWNLOADING": "다운로드 중... {progress}% ({speed})",
     "UPDATE_VERIFYING": "디지털 서명 및 무결성 검증 중...",
+    "UPDATE_VERIFY_OK": "무결성 및 Authenticode 디지털 서명 검증 완료",
+    "UPDATE_VERSION_COMPARISON": "현재 버전: v{current}  ➜  최신 버전: v{latest}",
+    "UPDATE_NO_RELEASE_NOTES": "릴리즈 노트가 없습니다.",
     "UPDATE_READY_INSTALL_BTN": "지금 설치 및 재시작",
     "UPDATE_LATER_BTN": "나중에",
     "UPDATE_VIEW_RELEASE": "GitHub 릴리즈 보기",
@@ -1100,6 +1323,7 @@ _KO_STRINGS: dict[str, str] = {
     "UPDATE_BLOCKED_ARMED": "야간 예약 실행(Armed 모드) 대기 중에는 업데이트를 설치할 수 없습니다. 예약을 먼저 해제하세요.",
     "UPDATE_VERIFY_FAILED": "무결성/디지털 서명 검증 실패: {error}",
     "UPDATE_DOWNLOAD_FAILED": "다운로드 실패: {error}",
+    "UPDATE_LAUNCH_FAILED": "인스톨러를 실행하지 못했습니다: {error}",
     "UPDATE_RATE_LIMITED": "GitHub API 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.",
     "UPDATE_DEV_MODE_NOTICE": "소스코드 또는 포터블 모드로 실행 중입니다. git pull 또는 GitHub에서 인스톨러를 다운로드하여 업데이트하세요.",
     "CONFIRM_DELETE": "선택한 동작을 삭제하시겠습니까?",
@@ -1254,6 +1478,201 @@ _KO_STRINGS: dict[str, str] = {
     "TARGET_SECTION_PER_ROW": "② 반복",
     "TARGET_SECTION_CLEANUP": "③ 마무리",
     "NO_MACRO_LOADED": "🎯 열린 매크로가 없습니다",
+    # Additional action tree & authoring UX
+    "CTX_ADD_WAIT_IMAGE": "👁 이미지 나올 때까지 대기 추가",
+    "CTX_ADD_WAIT_IMAGE_GONE": "⏳ 이미지 사라질 때까지 대기 추가",
+    "CTX_ADD_GROUP": "📁 그룹 추가",
+    "CTX_GROUP_SELECTED": "📁 선택한 스텝 그룹으로 묶기",
+    "CTX_UNGROUP": "📂 그룹 해제",
+    "BTN_ADD_MORE": "➕ 더보기 ▾",
+    "UNDO": "실행 취소",
+    "REDO": "다시 실행",
+    "UNDO_DONE": "마지막 편집을 실행 취소했습니다.",
+    "REDO_DONE": "편집을 다시 실행했습니다.",
+    "NOTHING_TO_UNDO": "실행 취소할 내역이 없습니다.",
+    "NOTHING_TO_REDO": "다시 실행할 내역이 없습니다.",
+    "GROUP_DEFAULT_NAME": "스텝 그룹",
+    # Advanced image parameters & Guard/Verify capture
+    "IMG_ADV_TOGGLE": "고급 이미지 옵션",
+    "IMG_CONFIDENCE_LABEL": "일치율(유사도):",
+    "IMG_CONFIDENCE_DEFAULT": "매크로 기본값",
+    "IMG_OFFSET_LABEL": "클릭 오프셋 (X, Y):",
+    "IMG_REGION_LABEL": "탐색 영역:",
+    "IMG_REGION_FULL": "전체 화면",
+    "IMG_REGION_CLEAR": "전체 화면으로 초기화",
+    "IMG_AFTER_FOUND_LABEL": "찾은 후 대기 (초):",
+    "IMG_STABLE_FOR_LABEL": "유지 확인 시간 (초):",
+    "IMG_APPEAR_GRACE_LABEL": "출현 대기 유예 (초):",
+    "IMG_AFTER_GONE_LABEL": "사라진 후 대기 (초):",
+    "CAPTURE_SHORT_BTN": "📷 캡처",
+    # Settings Dialog localization
+    "SETTINGS_DIALOG_TITLE": "Stepwise 환경 설정",
+    "SETTINGS_TAB_GENERAL": "일반",
+    "SETTINGS_TAB_HOTKEYS": "단축키",
+    "SETTINGS_TAB_TIMING": "타이밍 및 이미지",
+    "SETTINGS_TAB_ABOUT": "정보",
+    "SETTINGS_LABEL_LANG": "언어 / Language:",
+    "SETTINGS_LABEL_THEME": "테마 / Theme:",
+    "SETTINGS_LABEL_LIBRARY": "매크로 라이브러리 폴더:",
+    "SETTINGS_LABEL_RESULTS": "실행 결과 저장 폴더:",
+    "SETTINGS_LABEL_COUNTDOWN": "실행 전 카운트다운 (초):",
+    "SETTINGS_BTN_BROWSE": "찾아보기...",
+    "SETTINGS_HK_STOP": "비상 정지:",
+    "SETTINGS_HK_PAUSE": "일시정지 / 재개:",
+    "SETTINGS_HK_PICK": "화면 좌표 지정:",
+    "SETTINGS_HK_CAPTURE": "이미지 영역 캡처:",
+    "SETTINGS_HK_READONLY_NOTE": "안정적인 제어를 위해 내장된 고정 전역·편집 단축키입니다.",
+    "SETTINGS_WAIT_BEFORE": "기본 동작 전 대기 (초):",
+    "SETTINGS_POLL_INTERVAL": "이미지 탐색 주기 (초):",
+    "SETTINGS_CONF_PRESET": "이미지 일치율 프리셋:",
+    "SETTINGS_CONF_STRICT": "엄격함 (0.95)",
+    "SETTINGS_CONF_NORMAL": "보통 (0.90)",
+    "SETTINGS_CONF_LOOSE": "느슨함 (0.85)",
+    "SETTINGS_CONF_CUSTOM": "사용자 지정 ({val:.2f})",
+    "SETTINGS_BTN_SAVE": "설정 저장",
+    "SETTINGS_BTN_CANCEL": "취소",
+    "SETTINGS_SELECT_DIR": "폴더 선택",
+    "SETTINGS_ABOUT_UPDATE_GROUP": "자동 업데이트 (GitHub Releases)",
+    # Run Summary Dialog localization
+    "RUN_SUMMARY_WINDOW_TITLE": "Stepwise — 실행 결과 요약",
+    "RUN_SUMMARY_STATS_GROUP": "실행 통계",
+    "RUN_SUMMARY_MACRO_NAME": "매크로 이름:",
+    "RUN_SUMMARY_DURATION": "소요 시간:",
+    "RUN_SUMMARY_DURATION_VALUE": "{seconds}초",
+    "RUN_SUMMARY_TOTAL_ROWS": "전체 행 수:",
+    "RUN_SUMMARY_DONE_ROWS": "완료 행:",
+    "RUN_SUMMARY_FAILED_ROWS": "실패 행:",
+    "RUN_SUMMARY_INTERRUPTED_ROWS": "중단 행:",
+    "RUN_SUMMARY_FAILURE_GROUP": "실패 상세 정보",
+    "RUN_SUMMARY_JUMP_STEP": "🎯 실패한 스텝으로 이동",
+    "RUN_SUMMARY_OPEN_SCREENSHOT": "📷 실패 스크린샷 열기",
+    "RUN_SUMMARY_OPEN_CSV": "결과 CSV 열기",
+    "RUN_SUMMARY_CLOSE": "닫기",
+    # Schedule Pre-Arm Diagnostics localization (service -> UI decoupled)
+    "DIAG_PREFLIGHT_OK": '매크로 "{name}" 사전 검증 통과 ({rows}개 행 준비됨)',
+    "DIAG_SCREEN_BUFFER_OK": "대화형 화면 캡처 버퍼 정상 ({width}x{height} @{scale}%)",
+    "DIAG_SCREEN_BUFFER_FAIL": "대화형 화면 캡처 불가 (세션 잠금 또는 최소화 상태)",
+    "DIAG_RDP_IDLE_POLICY": "RDP 세션 유휴 시간 제한 정책 감지됨 ({minutes}분)",
+    "DIAG_RDP_IDLE_POLICY_DETAIL": (
+        "사내 그룹 정책(MaxIdleTime)이 설정되어 있습니다. SetThreadExecutionState는 "
+        "디스플레이 절전은 방지하지만 서버 측 RDP 유휴 입력 제한까지 우회하지는 못하므로 "
+        "예약 대기 시간이 유휴 제한 시간 이내인지 확인하고 원격 데스크톱 창을 열어 두세요."
+    ),
+    "DIAG_RDP_IDLE_OK": "RDP 세션 유휴 정책: 강제 세션 종료 정책 없음",
+    "DIAG_INACTIVITY_LOCK_POLICY": "시스템 비활성 화면 잠금 정책 감지됨 ({minutes}분)",
+    "DIAG_INACTIVITY_LOCK_POLICY_DETAIL": (
+        "시스템 보안 정책(InactivityTimeoutSecs)이 활성화되어 있습니다. "
+        "SetThreadExecutionState는 절전을 방지하지만 보안 잠금 정책은 작동할 수 있으니 주의하세요."
+    ),
+    "DIAG_REBOOT_PENDING": "Windows 업데이트 재부팅 대기 상태 감지됨",
+    "DIAG_REBOOT_PENDING_DETAIL": (
+        "대기 중인 Windows 업데이트 재부팅이 있습니다. 야간에 자동 재부팅되지 않도록 "
+        "지금 먼저 재부팅한 뒤 예약하는 것을 권장합니다."
+    ),
+    "DIAG_REBOOT_OK": "Windows 업데이트 상태: 예정된 강제 재부팅 없음",
+    # Macro Library management & Collaborative Lock
+    "LIB_CTX_RENAME": "✏️ 이름 변경...",
+    "LIB_CTX_DELETE": "🗑 매크로 삭제",
+    "LIB_CTX_REFRESH": "🔄 목록 새로고침",
+    "LIB_CTX_OPEN_FOLDER": "📂 라이브러리 폴더 열기",
+    "LIB_RENAME_TITLE": "매크로 이름 변경",
+    "LIB_RENAME_PROMPT": "새 매크로 이름을 입력하세요:",
+    "LIB_DELETE_TITLE": "매크로 삭제",
+    "LIB_DELETE_CONFIRM": '"{name}" 매크로를 영구적으로 삭제하시겠습니까?',
+    "LIB_OP_ERROR_TITLE": "라이브러리 오류",
+    "LOCK_CONFLICT_TITLE": "다른 사용자가 편집 중인 매크로",
+    "LOCK_CONFLICT_MSG": (
+        '"{name}" 매크로는 현재 {user} ({machine})에서 편집 중입니다.\n'
+        "계속 열면 저장 시 변경 내용이 충돌할 수 있습니다. 편집 잠금을 가져오시겠습니까?"
+    ),
+    "LOCK_SAVE_CONFLICT_MSG": (
+        '"{name}" 파일은 현재 {user} ({machine})에서 편집 잠금 상태입니다.\n'
+        "덮어쓰고 편집 잠금을 가져오시겠습니까?"
+    ),
+    "LOCK_MODIFY_BLOCKED": '"{name}" 매크로가 현재 {user} ({machine})에서 편집 중이므로 이름 변경 또는 삭제할 수 없습니다.',
+    "LOCK_LOST_NOTICE": '"{name}" 매크로의 편집 잠금이 다른 세션으로 넘어갔습니다.',
+    "ISSUE_HOTKEY_CONFLICT": "키 입력 스텝에 예약된 전역 단축키({key})가 포함되어 있습니다.",
+    "ISSUE_HOTKEY_CONFLICT_DETAILS": (
+        "F12는 즉시 비상 정지를 유발하며, F11 키 스텝이 포함된 경우 실행 중 F11 일시정지 단축키가 자동으로 비활성화됩니다."
+    ),
+    # Macro Properties Dialog
+    "MACRO_PROPS_MENU": "매크로 속성 및 기본값...",
+    "MACRO_PROPS_TITLE": "매크로 속성 및 기본값 설정",
+    "MACRO_PROPS_NAME": "매크로 이름:",
+    "MACRO_PROPS_DESC": "설명:",
+    "MACRO_PROPS_TYPE_MODE": "기본 텍스트 입력 방식:",
+    "MACRO_PROPS_SAVED": "매크로 속성이 업데이트되었습니다.",
+    "CAPTURE_MONITOR_BADGE": "모니터 {idx}/{total} · Tab 키로 전환",
+    "UPDATE_RATE_LIMIT_TITLE": "GitHub 요청 한도 초과",
+    "UPDATE_CHECK_FAILED_TITLE": "업데이트 확인 실패",
+    "UPDATE_CHECK_OTHER_MSG": "확인 결과: {status}",
+    # C5 Localization — Window Align, Property Builders, & Main Window status/menus
+    "ALIGN_DIALOG_WINDOW_PLACEHOLDER": "실행 중인 대상 창을 선택하세요...",
+    "WINDOW_WIDTH_LABEL": "너비:",
+    "WINDOW_HEIGHT_LABEL": "높이:",
+    "WINDOW_MODE_LABEL": "모드:",
+    "WINDOW_TITLE_PLACEHOLDER": "대상 창 제목 (예: SAP, Excel, Chrome)",
+    "WINDOW_NONE_FOUND_TITLE": "창을 찾을 수 없음",
+    "WINDOW_NONE_FOUND_MSG": "감지된 다른 활성 응용 프로그램 창이 없습니다.",
+    "WINDOW_SELECT_TITLE": "창 선택",
+    "WINDOW_SELECT_PROMPT": "대상 응용 프로그램 창을 선택하세요:",
+    "NOTE_PLACEHOLDER": "스텝 설명 또는 메모 입력",
+    "TEXT_PLACEHOLDER": "입력할 텍스트 또는 {ColumnName}",
+    "KEYS_PLACEHOLDER": "예: enter, tab, ctrl+s, esc",
+    "SELECTOR_GROUP_TITLE": "🎯 UI 요소 선택기",
+    "SELECTOR_WIN_PLACEHOLDER": "예: SAP*, 주문입력*",
+    "SELECTOR_TYPE_PLACEHOLDER": "예: Button, Edit",
+    "SELECTOR_AID_PLACEHOLDER": "Control / Automation ID",
+    "SELECTOR_NAME_PLACEHOLDER": "버튼 텍스트 또는 {Column}",
+    "SELECTOR_CLS_PLACEHOLDER": "Win32 클래스 이름",
+    "LOAD_ERROR_TITLE": "불러오기 오류",
+    "LOAD_ERROR_MSG": "매크로를 불러오지 못했습니다:\n{error}",
+    "SAVE_MACRO_DIALOG_TITLE": "매크로 저장",
+    "MATCH_TEST_TITLE": "이미지 매치 테스트",
+    "MATCH_TEST_NO_IMAGE": "이 동작에 지정된 템플릿 이미지가 없습니다.",
+    "MATCH_TEST_NOT_FOUND": "템플릿 이미지 파일을 찾을 수 없습니다:\n{path}",
+    "MATCH_TEST_FOUND_STATUS": "이미지 일치 위치: ({x}, {y}) · 일치율: {conf:.2f} ✅",
+    "MATCH_TEST_FAIL_STATUS": "이미지 매치 실패: 화면에서 일치하는 영역을 찾지 못했습니다 ❌",
+    "MATCH_TEST_FAILED_MSG": "현재 일치율 설정으로 화면에서 대상 이미지를 찾지 못했습니다.",
+    "MATCH_TEST_ERROR_MSG": "이미지 매치 중 오류가 발생했습니다:\n{error}",
+    "STEP_TEST_FAIL_TITLE": "스텝 테스트 실패",
+    "STEP_TEST_FAIL_MSG": "실행 오류:\n{error}",
+    "SELECTOR_VAL_TITLE": "UI 요소 선택기 검증",
+    "SETTINGS_SAVED_STATUS": "설정이 저장되었습니다.",
+    "STATUS_ADDED_STEP": "{section} 구역에 {type} 동작을 추가했습니다.",
+    "STATUS_MOVED_SECTION": "스텝을 {section} 구역으로 이동했습니다.",
+    "STATUS_DUPLICATED_STEP": "{type} 스텝을 복제했습니다.",
+    "STATUS_MOVED_UP": "스텝을 위로 이동했습니다.",
+    "STATUS_MOVED_DOWN": "스텝을 아래로 이동했습니다.",
+    "STATUS_NO_FAILED_RETRY": "다시 실행할 실패 행이 없습니다.",
+    "STATUS_LOADED_MACRO": "불러옴: {name}",
+    "STATUS_SAVED_MACRO": "저장됨: {name}",
+    "STATUS_PICKED_COORDS": "지정된 좌표: ({x}, {y})",
+    "STATUS_PICKED_ELEMENT": "선택된 UI 요소: [{ctrl}] {name} · ({x}, {y})",
+    "STATUS_CAPTURED_IMAGE": "캡처된 이미지: {path}",
+    "MENU_MACRO": "매크로 (&M)",
+    "MENU_HELP": "도움말 (&H)",
+    "MENU_ABOUT": "Stepwise 정보 (&A)...",
+    "LOCK_ACQUIRE_FAILED": '"{name}"의 편집 잠금을 획득하지 못했습니다:\n{error}',
+    "LOCK_READONLY_TITLE": "읽기 전용으로 열림",
+    "LOCK_READONLY_OPEN_MSG": (
+        '"{name}"의 편집 잠금 파일을 만들 수 없습니다 ({error}).\n'
+        "매크로를 읽기 전용으로 열었습니다. 저장 시 다른 이름으로 저장을 안내합니다."
+    ),
+    "READONLY_BADGE": "[읽기 전용]",
+    "EXTERNAL_MODIFIED_TITLE": "외부에서 파일이 변경됨",
+    "EXTERNAL_MODIFIED_MSG": (
+        '"{name}" 파일이 연 이후 외부에서 수정되었습니다.\n'
+        "외부 변경 내용을 덮어쓰시겠습니까?"
+    ),
+    "STATUS_SHOW_CROSSHAIR": "화면에 대상 좌표 ({x}, {y}) 표시 중 (1.5초)...",
+    "STATUS_TESTING_STEP": "'{type}' 단계를 즉시 실행하는 중...",
+    "STATUS_TEST_STEP_OK": "'{type}' 단계 실행 완료! ✅",
+    "STATUS_SELECTOR_MATCHED": "UI 요소가 ({x}, {y})에서 고유하게 일치했습니다: {label} ✅",
+    "STATUS_SELECTOR_FAILED": "UI 요소 검증 실패: {error} ❌",
+    "STATUS_CONNECTED_DATA": "데이터 연결됨: {file} ({rows}행)",
+    "STATUS_ROW_MARKED": "#{row}행을 '{status}' 상태로 변경했습니다",
+    "STATUS_ROW_NOT_IN_DATA": "#{row}행을 실행할 수 없습니다: 불러온 데이터에 해당 행이 없습니다.",
 }
 
 _KO_TOOLTIPS: dict[str, str] = {
@@ -1336,6 +1755,16 @@ _KO_TOOLTIPS: dict[str, str] = {
         "창 위치/크기 고정 추가",
         "대상 프로그램 창을 지정한 위치(예: 0,0)와 크기로 자동 정렬합니다.",
         tip="SETUP 구역 첫 스텝으로 넣으면 모니터가 바뀌어도 좌표가 어긋나지 않습니다.",
+    ),
+    "MOVE_UP": Strings.Tooltips.card(
+        "스텝 위로 이동",
+        "선택한 동작을 같은 구역 또는 그룹 안에서 한 칸 위로 이동합니다.",
+        shortcut="Alt+Up",
+    ),
+    "MOVE_DOWN": Strings.Tooltips.card(
+        "스텝 아래로 이동",
+        "선택한 동작을 같은 구역 또는 그룹 안에서 한 칸 아래로 이동합니다.",
+        shortcut="Alt+Down",
     ),
     "DELETE_ACTION": Strings.Tooltips.card(
         "동작 삭제",

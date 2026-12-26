@@ -52,13 +52,89 @@ def get_screen_info() -> dict[str, int]:
     }
 
 
+def get_virtual_screen_bounds() -> tuple[int, int, int, int]:
+    """Return full virtual desktop bounds (left, top, width, height) in physical pixels."""
+    try:
+        user32.SetProcessDPIAware()
+    except Exception:
+        pass
+    left = user32.GetSystemMetrics(76)  # SM_XVIRTUALSCREEN
+    top = user32.GetSystemMetrics(77)  # SM_YVIRTUALSCREEN
+    w = user32.GetSystemMetrics(78)  # SM_CXVIRTUALSCREEN
+    h = user32.GetSystemMetrics(79)  # SM_CYVIRTUALSCREEN
+    if w > 0 and h > 0:
+        return (left, top, w, h)
+    info = get_screen_info()
+    return (0, 0, info["width"], info["height"])
+
+
+def _monitor_scale_for_point(x: int, y: int, fallback_scale: int) -> int:
+    try:
+        if shcore and hasattr(shcore, "GetDpiForMonitor"):
+            point = wintypes.POINT(int(x), int(y))
+            h_mon = user32.MonitorFromPoint(point, 2)  # MONITOR_DEFAULTTONEAREST
+            dpi_x = wintypes.UINT()
+            dpi_y = wintypes.UINT()
+            if shcore.GetDpiForMonitor(h_mon, 0, ctypes.byref(dpi_x), ctypes.byref(dpi_y)) == 0:
+                if dpi_x.value > 0:
+                    return int(round((dpi_x.value / 96.0) * 100))
+    except Exception:
+        pass
+    return fallback_scale
+
+
+def list_monitors() -> list[dict[str, int]]:
+    """Return metadata for each physical monitor in mss order (1-based index)."""
+    fallback_scale = get_screen_info()["scale_percent"]
+    try:
+        mss_cls = getattr(mss, "MSS", mss.mss)
+        with mss_cls() as sct:
+            monitors = sct.monitors
+            items: list[dict[str, int]] = []
+            for idx, m in enumerate(monitors[1:], start=1):
+                left = int(m["left"])
+                top = int(m["top"])
+                width = int(m["width"])
+                height = int(m["height"])
+                scale = _monitor_scale_for_point(left + width // 2, top + height // 2, fallback_scale)
+                items.append(
+                    {
+                        "index": idx,
+                        "left": left,
+                        "top": top,
+                        "width": width,
+                        "height": height,
+                        "scale_percent": scale,
+                    }
+                )
+            if items:
+                return items
+    except Exception:
+        pass
+    info = get_screen_info()
+    return [
+        {
+            "index": 1,
+            "left": 0,
+            "top": 0,
+            "width": info["width"],
+            "height": info["height"],
+            "scale_percent": fallback_scale,
+        }
+    ]
+
+
 def capture_screen(
     region: Sequence[int] | None = None,
     check_black_screen: bool = True,
+    monitor_index: int | None = None,
 ) -> np.ndarray:
     """Capture screen or region as numpy array (BGRA).
 
-    - region: [x, y, w, h] in physical pixels. If None, primary monitor is captured.
+    - region: [x, y, w, h] in physical virtual-desktop pixels. If None, primary
+      monitor (or monitor_index when supplied) is captured.
+    - monitor_index: 1-based mss physical monitor index matching ``list_monitors()[k]["index"]``
+      (``0`` captures the full virtual desktop).
     - Raises ScreenUnavailableError if capture fails or screen is pitch black.
     """
     try:
@@ -70,11 +146,13 @@ def capture_screen(
             if region is not None:
                 rx, ry, rw, rh = region
                 bbox = {
-                    "left": primary["left"] + rx,
-                    "top": primary["top"] + ry,
-                    "width": max(1, rw),
-                    "height": max(1, rh),
+                    "left": int(rx),
+                    "top": int(ry),
+                    "width": max(1, int(rw)),
+                    "height": max(1, int(rh)),
                 }
+            elif monitor_index is not None and 0 <= monitor_index < len(monitors):
+                bbox = monitors[monitor_index]
             else:
                 bbox = primary
 

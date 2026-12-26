@@ -11,10 +11,16 @@ import csv
 import json
 import os
 import sys
+import tempfile
 
 from stepwise.core.app_paths import default_results_directory, load_user_settings
+from stepwise.core.migration import migrate_macro_data
+from stepwise.core.models import Macro
+from stepwise.core.package import load_package
+from stepwise.core.schema import CURRENT_SCHEMA_VERSION, validate_macro_dict
 from stepwise.engine.runner import ExecutionCallbacks, RunSummary, run_macro
 from stepwise.engine.timing import ExecutionController, SpeedMode
+from stepwise.services.data_source import read_data_file
 from stepwise.services.hotkeys import GlobalHotkeyManager
 from stepwise.services.input_win import VK_MAP
 
@@ -70,81 +76,103 @@ def main() -> None:
         print(f"Error: Macro file not found: {macro_path}")
         sys.exit(1)
 
-    if macro_path.endswith(".json"):
-        macro_obj = load_json_macro(macro_path)
-    else:
-        macro_obj = load_json_macro(macro_path)
-
-    rows_data: list[dict[str, object]] | None = None
-    if args.data:
-        if not os.path.exists(args.data):
-            print(f"Error: Data file not found: {args.data}")
-            sys.exit(1)
-        rows_data = load_simple_csv(args.data)
-        print(f"Loaded {len(rows_data)} rows from {args.data}")
-
-    controller = ExecutionController()
-    hotkeys = GlobalHotkeyManager()
+    temp_extract: tempfile.TemporaryDirectory[str] | None = None
     try:
-        hotkeys.start()
-        vk_f12 = VK_MAP.get("f12", 0x7B)
-        hotkeys.register_hotkey(vk_f12, 0, callback=controller.stop)
-        print("Emergency stop hotkey (F12) active.")
-    except Exception as e:
-        print(f"Warning: Could not register F12 global hotkey: {e}")
+        if macro_path.lower().endswith(".json") and os.path.isfile(macro_path):
+            raw_data = load_json_macro(macro_path)
+            if isinstance(raw_data, dict):
+                if "schema_version" not in raw_data:
+                    raw_data = dict(raw_data, schema_version=CURRENT_SCHEMA_VERSION)
+                validate_macro_dict(raw_data)
+                migrated = migrate_macro_data(raw_data)
+                macro_obj = Macro.from_dict(migrated)
+                package_dir = os.path.dirname(os.path.abspath(macro_path))
+            else:
+                validate_macro_dict(raw_data)
+                macro_obj = Macro.from_dict(raw_data)
+                package_dir = os.path.dirname(os.path.abspath(macro_path))
+        else:
+            temp_extract = tempfile.TemporaryDirectory(prefix="stepwise_cli_")
+            macro_obj, package_dir = load_package(macro_path, extract_dir=temp_extract.name)
 
-    speed = SpeedMode.from_string(args.speed)
+        rows_data: list[dict[str, str]] | None = None
+        row_numbers: list[int] | None = None
+        data_filepath: str | None = None
+        if args.data:
+            if not os.path.exists(args.data):
+                print(f"Error: Data file not found: {args.data}")
+                sys.exit(1)
+            data_filepath = os.path.abspath(args.data)
+            _, rows_data, row_numbers = read_data_file(data_filepath)
+            print(f"Loaded {len(rows_data)} rows from {args.data}")
 
-    def on_step_started(step_id: str, label: str) -> None:
-        print(f"  -> Step {step_id}: {label}")
+        controller = ExecutionController()
+        hotkeys = GlobalHotkeyManager()
+        try:
+            hotkeys.start()
+            vk_f12 = VK_MAP.get("f12", 0x7B)
+            hotkeys.register_hotkey(vk_f12, 0, callback=controller.stop)
+            print("Emergency stop hotkey (F12) active.")
+        except Exception as e:
+            print(f"Warning: Could not register F12 global hotkey: {e}")
 
-    def on_row_started(row_num: int, data: dict[str, object]) -> None:
-        print(f"\n[Row {row_num}] Data: {data}")
+        speed = SpeedMode.from_string(args.speed)
 
-    def on_row_finished(row_num: int, status: str) -> None:
-        print(f"[Row {row_num}] Status: {status}")
+        def on_step_started(step_id: str, label: str) -> None:
+            print(f"  -> Step {step_id}: {label}")
 
-    callbacks = ExecutionCallbacks(
-        on_step_started=on_step_started,
-        on_row_started=on_row_started,
-        on_row_finished=on_row_finished,
-    )
+        def on_row_started(row_num: int, data: dict[str, object]) -> None:
+            print(f"\n[Row {row_num}] Data: {data}")
 
-    print(f"\nStarting macro: {macro_obj.get('name', 'Stepwise Macro')}")
-    print(f"Speed: {speed.value} | Skip Setup: {args.skip_setup} | Run 1 Row: {args.run_1_row}")
+        def on_row_finished(row_num: int, status: str) -> None:
+            print(f"[Row {row_num}] Status: {status}")
 
-    try:
-        summary: RunSummary = run_macro(
-            macro=macro_obj,
-            rows_data=rows_data,
-            controller=controller,
-            callbacks=callbacks,
-            speed=speed,
-            skip_setup=args.skip_setup,
-            skip_cleanup=args.skip_cleanup,
-            run_1_row=args.run_1_row,
-            package_dir=os.path.dirname(os.path.abspath(macro_path)),
-            countdown_seconds=args.countdown,
-            results_dir=results_dir,
+        callbacks = ExecutionCallbacks(
+            on_step_started=on_step_started,
+            on_row_started=on_row_started,
+            on_row_finished=on_row_finished,
         )
 
-        print("\n" + "=" * 50)
-        print("EXECUTION SUMMARY")
-        print("=" * 50)
-        print(f"Run ID:        {summary.run_id}")
-        print(f"Duration:      {summary.duration_sec} s")
-        print(f"Total Rows:    {summary.total_rows}")
-        print(f"Done:          {summary.done_count}")
-        print(f"Failed:        {summary.failed_count}")
-        print(f"Interrupted:   {summary.interrupted_count}")
-        if summary.failure:
-            print(f"Failure Reason: {summary.failure.formatted_reason()}")
-            if summary.screenshot_path:
-                print(f"Screenshot:     {summary.screenshot_path}")
-        print("=" * 50)
+        print(f"\nStarting macro: {macro_obj.name}")
+        print(f"Speed: {speed.value} | Skip Setup: {args.skip_setup} | Run 1 Row: {args.run_1_row}")
 
+        try:
+            summary: RunSummary = run_macro(
+                macro=macro_obj,
+                rows_data=rows_data,
+                row_numbers=row_numbers,
+                data_filepath=data_filepath,
+                controller=controller,
+                callbacks=callbacks,
+                speed=speed,
+                skip_setup=args.skip_setup,
+                skip_cleanup=args.skip_cleanup,
+                run_1_row=args.run_1_row,
+                package_dir=package_dir,
+                countdown_seconds=args.countdown,
+                results_dir=results_dir,
+            )
+
+            print("\n" + "=" * 50)
+            print("EXECUTION SUMMARY")
+            print("=" * 50)
+            print(f"Run ID:        {summary.run_id}")
+            print(f"Duration:      {summary.duration_sec} s")
+            print(f"Total Rows:    {summary.total_rows}")
+            print(f"Done:          {summary.done_count}")
+            print(f"Failed:        {summary.failed_count}")
+            print(f"Interrupted:   {summary.interrupted_count}")
+            if summary.failure:
+                print(f"Failure Reason: {summary.failure.formatted_reason()}")
+                if summary.screenshot_path:
+                    print(f"Screenshot:     {summary.screenshot_path}")
+            print("=" * 50)
+
+        finally:
+            hotkeys.stop()
     finally:
-        hotkeys.stop()
+        if temp_extract is not None:
+            temp_extract.cleanup()
 
 
 if __name__ == "__main__":

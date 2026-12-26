@@ -158,6 +158,41 @@ def read_data_file(
         )
 
 
+def _parse_normalized_rows(
+    raw_rows: Any,
+    header_row: int,
+) -> tuple[list[str], list[dict[str, str]], list[int]]:
+    """Shared row-normalization and header-mapping loop for XLSX and CSV readers."""
+    headers: list[str] = []
+    rows: list[dict[str, str]] = []
+    row_numbers: list[int] = []
+
+    curr_row_idx = 0
+    for raw_row in raw_rows:
+        curr_row_idx += 1
+        if curr_row_idx < header_row:
+            continue
+
+        row_vals = [normalize_cell_value(cell) for cell in raw_row]
+
+        if curr_row_idx == header_row:
+            headers = validate_and_build_headers(row_vals)
+            continue
+
+        # Check if entire row is blank
+        if not any(row_vals):
+            continue
+
+        row_dict: dict[str, str] = {}
+        for col_idx, col_name in enumerate(headers):
+            row_dict[col_name] = row_vals[col_idx] if col_idx < len(row_vals) else ""
+
+        rows.append(row_dict)
+        row_numbers.append(curr_row_idx)
+
+    return headers, rows, row_numbers
+
+
 def _read_xlsx(
     filepath: str,
     sheet: str | None,
@@ -168,36 +203,7 @@ def _read_xlsx(
         ws = wb[sheet] if sheet and sheet in wb.sheetnames else wb.active
         if ws is None:
             raise ValueError(f"No active sheet in workbook {filepath}")
-
-        headers: list[str] = []
-        rows: list[dict[str, str]] = []
-        row_numbers: list[int] = []
-
-        curr_row_idx = 0
-        for raw_row in ws.iter_rows(values_only=True):
-            curr_row_idx += 1
-            if curr_row_idx < header_row:
-                continue
-
-            row_vals = [normalize_cell_value(cell) for cell in raw_row]
-
-            if curr_row_idx == header_row:
-                # Header row
-                headers = validate_and_build_headers(row_vals)
-                continue
-
-            # Check if entire row is blank
-            if not any(row_vals):
-                continue
-
-            row_dict: dict[str, str] = {}
-            for col_idx, col_name in enumerate(headers):
-                row_dict[col_name] = row_vals[col_idx] if col_idx < len(row_vals) else ""
-
-            rows.append(row_dict)
-            row_numbers.append(curr_row_idx)
-
-        return headers, rows, row_numbers
+        return _parse_normalized_rows(ws.iter_rows(values_only=True), header_row=header_row)
     finally:
         wb.close()
 
@@ -211,36 +217,9 @@ def _read_csv(
     enc, delim = detect_csv_encoding_and_delimiter(
         filepath, override_encoding=override_encoding, override_delimiter=override_delimiter
     )
-
-    headers: list[str] = []
-    rows: list[dict[str, str]] = []
-    row_numbers: list[int] = []
-
     with open(filepath, encoding=enc, errors="replace", newline="") as f:
         reader = csv.reader(f, delimiter=delim)
-        curr_row_idx = 0
-        for raw_row in reader:
-            curr_row_idx += 1
-            if curr_row_idx < header_row:
-                continue
-
-            row_vals = [normalize_cell_value(cell) for cell in raw_row]
-
-            if curr_row_idx == header_row:
-                headers = validate_and_build_headers(row_vals)
-                continue
-
-            if not any(row_vals):
-                continue
-
-            row_dict: dict[str, str] = {}
-            for col_idx, col_name in enumerate(headers):
-                row_dict[col_name] = row_vals[col_idx] if col_idx < len(row_vals) else ""
-
-            rows.append(row_dict)
-            row_numbers.append(curr_row_idx)
-
-    return headers, rows, row_numbers
+        return _parse_normalized_rows(reader, header_row=header_row)
 
 
 def export_execution_results_xlsx(

@@ -187,6 +187,7 @@ def poll_until_found(
     row_number: int | None = None,
 ) -> MatchResult:
     """Poll screen until template is found or timeout expires."""
+    poll_interval = max(0.05, float(poll_interval))
     template = load_template_image(template_path)
     deadline = time.time() + timeout
     best_seen_match = 0.0
@@ -259,6 +260,7 @@ def poll_until_disappears(
     row_number: int | None = None,
 ) -> None:
     """Poll screen until template is no longer found."""
+    poll_interval = max(0.05, float(poll_interval))
     template = load_template_image(template_path)
     now = time.time()
     grace_deadline = now + appear_grace

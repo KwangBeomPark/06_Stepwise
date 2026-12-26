@@ -40,23 +40,32 @@ W środowiskach korporacyjnych zespoły operacyjne codziennie wprowadzają ręcz
 
 ### 1. 3-sekcyjny potok działań (Setup / Per Row / Cleanup)
 Przepływ pracy podzielony jest na przejrzystą, 3-etapową strukturę:
-- **Setup (Inicjalizacja 1x)**: Uruchomienie ERP, wpisanie kodu transakcji (T-Code), otwarcie właściwego menu.
+- **Setup (Inicjalizacja 1x)**: Wyrównanie okna docelowego (`window_set_bounds`), wpisanie kodu transakcji (T-Code), otwarcie właściwego menu.
 - **Per Row (Pętla dla każdego wiersza)**: Odczytywanie kolejnych wierszy pliku Excel/CSV i podstawianie zmiennych do formularzy.
 - **Cleanup (Zakończenie 1x)**: Zapis podsumowania i bezpieczne zamknięcie sesji.
 
 ### 2. Bezpieczeństwo wizualne (Guard & Verify)
 - **Guard (Weryfikacja przed akcją)**: Sprawdza za pomocą dopasowywania wzorca (OpenCV), czy wymagane pole lub okno jest aktywne.
 - **Verify (Weryfikacja po akcji)**: Potwierdza, czy po kliknięciu pojawił się komunikat o sukcesie lub oczekiwany stan.
-- **Wygodne narzędzia pomocnicze**: Klawisz `F8` do natychmiastowego pobrania współrzędnych lub `F9` do zamrożenia ekranu i zaznaczenia wzorca obrazu.
+- **Obsługa wielu monitorów**: Klawisz `F8` (współrzędne), `Ctrl+F8` (selektor UI) lub `F9` (zrzut wzorca obrazu) z przełączaniem monitorów klawiszem `Tab`.
 
 ### 3. Fail-Fast i ochrona danych źródłowych
 - W przypadku wystąpienia nieoczekiwanego okna lub przekroczenia limitu czasu Stepwise **zatrzymuje się natychmiast**.
 - Pliki źródłowe (`.xlsx`, `.csv`) **nigdy nie są modyfikowane**.
-- Status każdego wiersza i diagnostyczne zrzuty ekranu błędów są rejestrowane w osobnym pliku Results CSV, co umożliwia natychmiastowe **wznowienie od nieprzetworzonego wiersza (Resume)**.
+- Status każdego wiersza, diagnostyczne zrzuty ekranu błędów oraz eksport wyników do Excela (`.xlsx`) umożliwiają natychmiastowe **wznowienie od nieprzetworzonego wiersza (Resume)**.
 
-### 4. Kontrola prędkości i awaryjne zatrzymanie F12
-- Dopasuj opóźnienia do pracy na pulpitach zdalnych: **Normal / Slow (+0.5s) / Very Slow (+1.0s)**.
-- Naciśnij **F12** w dowolnym momencie, aby natychmiast i bezwarunkowo zatrzymać działanie programu.
+### 4. Kontrola prędkości, harmonogram nocny i zatrzymanie awaryjne F12
+- Dopasuj opóźnienia do pracy na pulpitach zdalnych: **Normal / Slow (+0.5s) / Very Slow (+1.0s)**, pauza/wznowienie **F11**, natychmiastowe zatrzymanie **F12**.
+- **Harmonogram nocny (Armed Mode)** z funkcją **Anti-Lock Jiggler** i powiadomieniami **Webhook** wspiera bezobsługową pracę na Cloud PC.
+
+---
+
+## ✨ Kluczowe funkcje edycji i współpracy (v0.5.2)
+
+- **Wygodny edytor**: Cofnij/Ponów (`Ctrl+Z` / `Ctrl+Y`), przeciąganie kroków (Drag & Drop), grupowanie/rozgrupowywanie i testowanie pojedynczego kroku.
+- **Interfejs i motywy**: Dwujęzyczny interfejs (EN/KO) oraz motyw ciemny i jasny.
+- **Bezpieczna praca w folderach współdzielonych**: Blokady edycji `.lock`, tryb tylko do odczytu w folderach bez uprawnień zapisu, wykrywanie zewnętrznych zmian przed zapisem oraz atomowy zapis `.swm`/`.json`.
+- **Weryfikowane aktualizacje**: Sprawdzanie nowych wersji z weryfikacją sumy SHA-256 i podpisu cyfrowego Authenticode.
 
 ---
 
@@ -65,6 +74,7 @@ Przepływ pracy podzielony jest na przejrzystą, 3-etapową strukturę:
 1. Przejdź do zakładki **[Releases](https://github.com/KwangBeomPark/06_Stepwise/releases)**.
 2. Pobierz instalator: **`App06_Stepwise_Setup_vX.Y.Z.exe`** (oraz towarzyszące pliki manifestu i sum kontrolnych).
 3. Zainstaluj program (instalacja do profilu użytkownika, nie wymaga uprawnień administratora).
+4. Zobacz również: [Mapa kodu](docs/CODE_MAP.md), [Kopia zapasowa ustawień](docs/USER_DATA.md) oraz [Lista kontrolna wydania](RELEASE_CHECKLIST.md).
 
 ---
 

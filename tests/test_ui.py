@@ -524,7 +524,8 @@ def test_tree_shortcuts_and_text_field_focus(editing_window, qtbot) -> None:
     win._current_macro = macro
     win.action_tree.load_macro(macro)
     win.action_tree.rebuild_tree(select_id=action.id)
-    win.show()
+    with qtbot.waitExposed(win):
+        win.show()
     win.activateWindow()
     tree = win.action_tree.tree
     tree.setFocus()

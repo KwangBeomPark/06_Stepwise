@@ -140,8 +140,9 @@ def run_macro(
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     macro_name = _get_val(macro, "name", "Unnamed Macro")
     settings = _get_val(macro, "settings") or {}
-    default_wait_before = float(_get_val(settings, "default_wait_before", 0.2))
+    default_wait_before = max(0.0, float(_get_val(settings, "default_wait_before", 0.2)))
     default_confidence = float(_get_val(settings, "image_confidence", 0.95))
+    default_poll_interval = max(0.05, float(_get_val(settings, "poll_interval", 0.25)))
 
     setup_items = _get_val(macro, "setup") or []
     per_row_items = _get_val(macro, "per_row") or []
@@ -229,6 +230,7 @@ def run_macro(
                         default_confidence=default_confidence,
                         package_dir=package_dir,
                         row_number=None,
+                        poll_interval=default_poll_interval,
                     )
 
                     if cbs.on_step_finished:
@@ -276,6 +278,7 @@ def run_macro(
                         default_confidence=default_confidence,
                         package_dir=package_dir,
                         row_number=row_num,
+                        poll_interval=default_poll_interval,
                     )
 
                     if cbs.on_step_finished:
@@ -323,6 +326,7 @@ def run_macro(
                         default_confidence=default_confidence,
                         package_dir=package_dir,
                         row_number=None,
+                        poll_interval=default_poll_interval,
                     )
 
                     if cbs.on_step_finished:

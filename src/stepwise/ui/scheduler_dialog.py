@@ -44,11 +44,44 @@ from stepwise.services.schedule_diag import (
     format_countdown,
     run_schedule_pre_arm_diagnostics,
 )
-from stepwise.ui.strings import Strings
+from stepwise.ui.preflight_dialog import localize_issue
+from stepwise.ui.strings import Strings, get_current_language
 from stepwise.ui.theme import get_theme_tokens
 
 # Maximum grace window (15 minutes) if system was suspended across the scheduled target time
 MAX_OVERDUE_SECONDS = 900.0
+
+
+def localize_schedule_diag(item: ScheduleDiagItem) -> tuple[str, str]:
+    """Return localized (title, detail) for a ScheduleDiagItem using UI Strings."""
+    if get_current_language() != "ko" or not item.code:
+        return item.title, item.detail
+
+    if item.code.startswith("ISSUE_"):
+        from stepwise.engine.preflight import PreflightIssue
+
+        issue_code = item.code[len("ISSUE_") :]
+        proxy = PreflightIssue(
+            level="ERROR" if item.is_blocking else "WARNING",
+            message=item.title,
+            details=item.detail,
+            code=issue_code,
+            params=dict(item.params),
+        )
+        return localize_issue(proxy)
+
+    def _fmt(key: str, fallback: str) -> str:
+        tmpl = getattr(Strings, key, None)
+        if not isinstance(tmpl, str):
+            return fallback
+        try:
+            return tmpl.format(**item.params)
+        except (KeyError, IndexError, ValueError):
+            return fallback
+
+    title = _fmt(f"DIAG_{item.code}", item.title)
+    detail = _fmt(f"DIAG_{item.code}_DETAIL", item.detail) if item.detail else ""
+    return title, detail
 
 
 class SchedulerDialog(QDialog):
@@ -263,9 +296,10 @@ class SchedulerDialog(QDialog):
                 prefix = Strings.SCHEDULER_TAG_READY
                 color = QColor(t["status_ok"])
 
-            text = f"{prefix}{item.title}"
-            if item.detail:
-                text += f"\n   ↳ {item.detail}"
+            title, detail = localize_schedule_diag(item)
+            text = f"{prefix}{title}"
+            if detail:
+                text += f"\n   ↳ {detail}"
             lw_item = QListWidgetItem(text)
             lw_item.setForeground(color)
             self.list_diag.addItem(lw_item)

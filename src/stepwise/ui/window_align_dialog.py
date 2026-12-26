@@ -30,6 +30,7 @@ from stepwise.services.window_win import (
 )
 from stepwise.ui.strings import Strings
 from stepwise.ui.theme import get_theme_tokens
+from stepwise.ui.window_presets import get_window_presets, match_window_preset_index
 
 
 class WindowAlignDialog(QDialog):
@@ -73,7 +74,7 @@ class WindowAlignDialog(QDialog):
         self.cbo_windows = QComboBox()
         self.cbo_windows.setEditable(True)
         self.cbo_windows.setInsertPolicy(QComboBox.NoInsert)
-        self.cbo_windows.setPlaceholderText("Select active application window...")
+        self.cbo_windows.setPlaceholderText(Strings.ALIGN_DIALOG_WINDOW_PLACEHOLDER)
 
         btn_refresh = QPushButton("🔄")
         btn_refresh.setFixedWidth(36)
@@ -85,13 +86,7 @@ class WindowAlignDialog(QDialog):
         form.addRow(Strings.ALIGN_DIALOG_WINDOW_LABEL, h_win)
 
         # 2. Preset size
-        self.presets = [
-            (Strings.WINDOW_PRESET_1280_720, 1280, 720),
-            (Strings.WINDOW_PRESET_1600_900, 1600, 900),
-            (Strings.WINDOW_PRESET_1920_1040, 1920, 1040),
-            (Strings.WINDOW_PRESET_1024_768, 1024, 768),
-            (Strings.WINDOW_PRESET_CUSTOM, None, None),
-        ]
+        self.presets = get_window_presets()
         self.cbo_preset = QComboBox()
         for label, _, _ in self.presets:
             self.cbo_preset.addItem(label)
@@ -132,26 +127,21 @@ class WindowAlignDialog(QDialog):
         self.spin_w.valueChanged.connect(self._on_custom_size_changed)
         self.spin_h.valueChanged.connect(self._on_custom_size_changed)
 
-        h_size.addWidget(QLabel("Width:"))
+        h_size.addWidget(QLabel(Strings.WINDOW_WIDTH_LABEL))
         h_size.addWidget(self.spin_w)
-        h_size.addWidget(QLabel("Height:"))
+        h_size.addWidget(QLabel(Strings.WINDOW_HEIGHT_LABEL))
         h_size.addWidget(self.spin_h)
         form.addRow(Strings.WINDOW_SIZE_LABEL, h_size)
 
         # Match initial preset
-        matched_preset_idx = 4
-        for i, (_, pw, ph) in enumerate(self.presets[:4]):
-            if self._initial_w == pw and self._initial_h == ph:
-                matched_preset_idx = i
-                break
-        self.cbo_preset.setCurrentIndex(matched_preset_idx)
+        self.cbo_preset.setCurrentIndex(match_window_preset_index(self._initial_w, self._initial_h))
 
         # 5. Mode
         self.chk_maximize = QCheckBox(Strings.WINDOW_MAXIMIZE_LABEL)
         self.chk_maximize.setChecked(self._initial_maximize)
         self.chk_maximize.toggled.connect(self._on_maximize_toggled)
         self._on_maximize_toggled(self._initial_maximize)
-        form.addRow("Mode:", self.chk_maximize)
+        form.addRow(Strings.WINDOW_MODE_LABEL, self.chk_maximize)
 
         # 6. Fetch current bounds helper
         btn_fetch_current = QPushButton(Strings.WINDOW_GET_CURRENT)
@@ -214,13 +204,8 @@ class WindowAlignDialog(QDialog):
 
     def _on_custom_size_changed(self) -> None:
         w, h = self.spin_w.value(), self.spin_h.value()
-        m_idx = 4
-        for i, (_, pw, ph) in enumerate(self.presets[:4]):
-            if w == pw and h == ph:
-                m_idx = i
-                break
         b = QSignalBlocker(self.cbo_preset)
-        self.cbo_preset.setCurrentIndex(m_idx)
+        self.cbo_preset.setCurrentIndex(match_window_preset_index(w, h))
         del b
 
     def _on_maximize_toggled(self, v: bool) -> None:

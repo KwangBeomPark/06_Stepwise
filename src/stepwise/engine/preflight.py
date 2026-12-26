@@ -267,6 +267,31 @@ def run_preflight_checks(
     if columns:
         issues.extend(find_unknown_text_variables(macro, columns))
 
+    # 4c. Warn when an enabled key step sends reserved global hotkeys (F11/F12)
+    def _scan_reserved_hotkeys(items: list[ActionItem], parent_enabled: bool = True) -> None:
+        for it in items:
+            eff_enabled = parent_enabled and it.enabled
+            if it.type == "group":
+                _scan_reserved_hotkeys(it.items, eff_enabled)
+                continue
+            if it.type == "key" and eff_enabled and it.keys.strip():
+                tokens = [tok.strip().lower() for tok in it.keys.split("+") if tok.strip()]
+                for reserved_tok, label in (("f12", "F12"), ("f11", "F11")):
+                    if tokens == [reserved_tok]:
+                        issues.append(
+                            PreflightIssue(
+                                level="WARNING",
+                                message=f"Key step presses reserved global hotkey ({label}).",
+                                details="Pressing F12 aborts execution immediately; F11 pause/resume hotkey will be auto-disabled.",
+                                code="HOTKEY_CONFLICT",
+                                params={"key": label},
+                            )
+                        )
+
+    _scan_reserved_hotkeys(macro.setup)
+    _scan_reserved_hotkeys(macro.per_row)
+    _scan_reserved_hotkeys(macro.cleanup)
+
     # 5. Screen Resolution & DPI Check (🟡 WARNING)
     screen_info = get_screen_info()
     rec = macro.recorded_screen

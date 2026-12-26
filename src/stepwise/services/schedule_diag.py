@@ -13,8 +13,9 @@ Performs read-only, non-admin checks before arming an overnight schedule:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
+from typing import Any
 
 try:
     import winreg
@@ -24,7 +25,6 @@ except ImportError:  # pragma: no cover - non-Windows CI fallback
 from stepwise.core.models import Macro
 from stepwise.engine.preflight import PreflightIssue, run_preflight_checks
 from stepwise.services.screen import capture_screen, get_screen_info
-from stepwise.ui.strings import get_current_language
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,8 @@ class ScheduleDiagItem:
     level: str  # "ok", "warn", "error"
     title: str
     detail: str = ""
+    code: str = ""
+    params: dict[str, Any] = field(default_factory=dict)
 
     @property
     def is_blocking(self) -> bool:
@@ -86,7 +88,6 @@ def _reg_key_exists(root: int, subkey: str) -> bool:
 def inspect_windows_overnight_policies() -> list[ScheduleDiagItem]:
     """Read-only inspection of Windows Registry keys that affect overnight Cloud PC runs."""
     items: list[ScheduleDiagItem] = []
-    is_ko = get_current_language() == "ko"
     if winreg is None:
         return items
 
@@ -106,33 +107,22 @@ def inspect_windows_overnight_policies() -> list[ScheduleDiagItem]:
         items.append(
             ScheduleDiagItem(
                 level="warn",
-                title=(
-                    f"RDP 세션 유휴 시간 제한 정책 감지됨 ({idle_min}분)"
-                    if is_ko
-                    else f"RDP Session Idle Policy detected ({idle_min} min)"
-                ),
+                title=f"RDP Session Idle Policy detected ({idle_min} min)",
                 detail=(
-                    "사내 그룹 정책(MaxIdleTime)이 설정되어 있습니다. SetThreadExecutionState는 "
-                    "디스플레이 절전은 방지하지만 서버 측 RDP 유휴 입력 제한까지 우회하지는 못하므로 "
-                    "예약 대기 시간이 유휴 제한 시간 이내인지 확인하고 원격 데스크톱 창을 열어 두세요."
-                    if is_ko
-                    else (
-                        "Group Policy sets MaxIdleTime on this machine. SetThreadExecutionState "
-                        "prevents display sleep, but does not reset server-side RDP input idle "
-                        "cutoffs. Keep the RDP client window open and schedule within the policy limit."
-                    )
+                    "Group Policy sets MaxIdleTime on this machine. SetThreadExecutionState "
+                    "prevents display sleep, but does not reset server-side RDP input idle "
+                    "cutoffs. Keep the RDP client window open and schedule within the policy limit."
                 ),
+                code="RDP_IDLE_POLICY",
+                params={"minutes": idle_min},
             )
         )
     else:
         items.append(
             ScheduleDiagItem(
                 level="ok",
-                title=(
-                    "RDP 세션 유휴 정책: 강제 세션 종료 정책 없음"
-                    if is_ko
-                    else "RDP Session Idle Policy: No forced idle cutoff detected"
-                ),
+                title="RDP Session Idle Policy: No forced idle cutoff detected",
+                code="RDP_IDLE_OK",
             )
         )
 
@@ -147,21 +137,14 @@ def inspect_windows_overnight_policies() -> list[ScheduleDiagItem]:
         items.append(
             ScheduleDiagItem(
                 level="warn",
-                title=(
-                    f"시스템 비활성 화면 잠금 정책 감지됨 ({mins}분)"
-                    if is_ko
-                    else f"System Inactivity Lock Policy detected ({mins} min)"
-                ),
+                title=f"System Inactivity Lock Policy detected ({mins} min)",
                 detail=(
-                    "시스템 보안 정책(InactivityTimeoutSecs)이 활성화되어 있습니다. "
-                    "SetThreadExecutionState는 절전을 방지하지만 보안 잠금 정책은 작동할 수 있으니 주의하세요."
-                    if is_ko
-                    else (
-                        "System security policy defines InactivityTimeoutSecs. Note that "
-                        "SetThreadExecutionState prevents display sleep but cannot bypass "
-                        "mandatory security lock policies."
-                    )
+                    "System security policy defines InactivityTimeoutSecs. Note that "
+                    "SetThreadExecutionState prevents display sleep but cannot bypass "
+                    "mandatory security lock policies."
                 ),
+                code="INACTIVITY_LOCK_POLICY",
+                params={"minutes": mins},
             )
         )
 
@@ -177,31 +160,20 @@ def inspect_windows_overnight_policies() -> list[ScheduleDiagItem]:
         items.append(
             ScheduleDiagItem(
                 level="warn",
-                title=(
-                    "Windows 업데이트 재부팅 대기 상태 감지됨"
-                    if is_ko
-                    else "Windows Update Reboot Pending"
-                ),
+                title="Windows Update Reboot Pending",
                 detail=(
-                    "대기 중인 Windows 업데이트 재부팅이 있습니다. 야간에 자동 재부팅되지 않도록 "
-                    "지금 먼저 재부팅한 뒤 예약하는 것을 권장합니다."
-                    if is_ko
-                    else (
-                        "Windows has a pending update reboot. Consider rebooting now before "
-                        "leaving the Cloud PC overnight."
-                    )
+                    "Windows has a pending update reboot. Consider rebooting now before "
+                    "leaving the Cloud PC overnight."
                 ),
+                code="REBOOT_PENDING",
             )
         )
     else:
         items.append(
             ScheduleDiagItem(
                 level="ok",
-                title=(
-                    "Windows 업데이트 상태: 예정된 강제 재부팅 없음"
-                    if is_ko
-                    else "Windows Update State: No pending forced reboot detected"
-                ),
+                title="Windows Update State: No pending forced reboot detected",
+                code="REBOOT_OK",
             )
         )
 
@@ -218,7 +190,6 @@ def run_schedule_pre_arm_diagnostics(
 ) -> list[ScheduleDiagItem]:
     """Run full pre-arm diagnostics combining macro preflight, screen state, and OS policies."""
     diagnostics: list[ScheduleDiagItem] = []
-    is_ko = get_current_language() == "ko"
 
     # 1. Standard macro preflight checks
     preflight_issues: list[PreflightIssue] = run_preflight_checks(
@@ -234,11 +205,9 @@ def run_schedule_pre_arm_diagnostics(
         diagnostics.append(
             ScheduleDiagItem(
                 level="ok",
-                title=(
-                    f'매크로 "{macro.name}" 사전 검증 통과 ({total_rows}개 행 준비됨)'
-                    if is_ko
-                    else f'Macro "{macro.name}" preflight passed ({total_rows} rows ready)'
-                ),
+                title=f'Macro "{macro.name}" preflight passed ({total_rows} rows ready)',
+                code="PREFLIGHT_OK",
+                params={"name": macro.name, "rows": total_rows},
             )
         )
     else:
@@ -248,6 +217,8 @@ def run_schedule_pre_arm_diagnostics(
                     level="error" if issue.is_error else "warn",
                     title=issue.message,
                     detail=issue.details,
+                    code=f"ISSUE_{issue.code}" if issue.code else "",
+                    params=dict(issue.params),
                 )
             )
 
@@ -259,26 +230,24 @@ def run_schedule_pre_arm_diagnostics(
             ScheduleDiagItem(
                 level="ok",
                 title=(
-                    f"대화형 화면 캡처 버퍼 정상 "
+                    f"Interactive Desktop Buffer Active "
                     f"({screen['width']}x{screen['height']} @{screen['scale_percent']}%)"
-                    if is_ko
-                    else (
-                        f"Interactive Desktop Buffer Active "
-                        f"({screen['width']}x{screen['height']} @{screen['scale_percent']}%)"
-                    )
                 ),
+                code="SCREEN_BUFFER_OK",
+                params={
+                    "width": screen["width"],
+                    "height": screen["height"],
+                    "scale": screen["scale_percent"],
+                },
             )
         )
     except Exception as exc:
         diagnostics.append(
             ScheduleDiagItem(
                 level="error",
-                title=(
-                    "대화형 화면 캡처 불가 (세션 잠금 또는 최소화 상태)"
-                    if is_ko
-                    else "Interactive screen capture unavailable"
-                ),
+                title="Interactive screen capture unavailable",
                 detail=str(exc),
+                code="SCREEN_BUFFER_FAIL",
             )
         )
 

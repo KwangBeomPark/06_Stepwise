@@ -60,6 +60,7 @@ class UpdateDialog(QDialog):
         self._apply_tokens()
 
     def _build_ui(self) -> None:
+        tokens = get_theme_tokens()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(14)
@@ -71,10 +72,11 @@ class UpdateDialog(QDialog):
         self.title_lbl.setStyleSheet("font-size: 18px; font-weight: bold;")
         title_box.addWidget(self.title_lbl)
 
-        cur_lang = get_current_language()
-        cur_text = f"현재 버전: v{__version__}  ➜  최신 버전: v{self.release_info.version}" if cur_lang == "ko" else f"Current: v{__version__}  ➜  Latest: v{self.release_info.version}"
+        cur_text = Strings.UPDATE_VERSION_COMPARISON.format(
+            current=__version__, latest=self.release_info.version
+        )
         self.subtitle_lbl = QLabel(cur_text)
-        self.subtitle_lbl.setStyleSheet("font-size: 13px; color: #94a3b8;")
+        self.subtitle_lbl.setStyleSheet(f"font-size: 13px; color: {tokens['text_muted']};")
         title_box.addWidget(self.subtitle_lbl)
         layout.addLayout(title_box)
 
@@ -83,7 +85,11 @@ class UpdateDialog(QDialog):
         self.notes_browser.setOpenExternalLinks(False)
         self.notes_browser.anchorClicked.connect(self._on_anchor_clicked)
         # Render markdown release notes
-        body = self.release_info.body.strip() if self.release_info.body else "No release notes provided."
+        body = (
+            self.release_info.body.strip()
+            if self.release_info.body
+            else Strings.UPDATE_NO_RELEASE_NOTES
+        )
         self.notes_browser.setMarkdown(body)
         layout.addWidget(self.notes_browser, stretch=1)
 
@@ -103,7 +109,9 @@ class UpdateDialog(QDialog):
         # Safety Gate Notice
         self.gate_notice_lbl = QLabel("")
         self.gate_notice_lbl.setWordWrap(True)
-        self.gate_notice_lbl.setStyleSheet("font-size: 12px; color: #ef4444; font-weight: bold;")
+        self.gate_notice_lbl.setStyleSheet(
+            f"font-size: 12px; color: {tokens['status_fail']}; font-weight: bold;"
+        )
         self.gate_notice_lbl.hide()
         layout.addWidget(self.gate_notice_lbl)
 
@@ -162,14 +170,25 @@ class UpdateDialog(QDialog):
             """
         )
 
+    def _show_gate_notice(
+        self, text: str, *, color_key: str = "status_fail", bold: bool = True
+    ) -> None:
+        tokens = get_theme_tokens()
+        weight = "bold" if bold else "500"
+        self.gate_notice_lbl.setStyleSheet(
+            f"font-size: 12px; color: {tokens[color_key]}; font-weight: {weight};"
+        )
+        self.gate_notice_lbl.setText(text)
+        self.gate_notice_lbl.show()
+
     def _check_initial_state(self) -> None:
         """Check if dev mode or active state blocks automatic updating."""
         if not is_installed_build():
             # Running from source tree or portable build
             self.action_btn.setText(Strings.UPDATE_VIEW_RELEASE)
-            self.gate_notice_lbl.setText(Strings.UPDATE_DEV_MODE_NOTICE)
-            self.gate_notice_lbl.setStyleSheet("font-size: 12px; color: #f59e0b; font-weight: 500;")
-            self.gate_notice_lbl.show()
+            self._show_gate_notice(
+                Strings.UPDATE_DEV_MODE_NOTICE, color_key="status_warn", bold=False
+            )
             self.action_btn.clicked.disconnect()
             self.action_btn.clicked.connect(self._open_web_release)
 
@@ -220,8 +239,10 @@ class UpdateDialog(QDialog):
 
         # Verification passed!
         tokens = get_theme_tokens()
-        self.status_lbl.setText("✅ " + ("무결성 및 Authenticode 디지털 서명 검증 완료" if get_current_language() == "ko" else "Verified Authenticode Digital Signature & Checksum"))
-        self.status_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['status_ok']}; font-weight: bold;")
+        self.status_lbl.setText(f"✅ {Strings.UPDATE_VERIFY_OK}")
+        self.status_lbl.setStyleSheet(
+            f"font-size: 12px; color: {tokens['status_ok']}; font-weight: bold;"
+        )
 
         self.action_btn.setText(Strings.UPDATE_READY_INSTALL_BTN)
         self.action_btn.setEnabled(True)
@@ -231,8 +252,7 @@ class UpdateDialog(QDialog):
         if not safe:
             self.action_btn.setEnabled(False)
             warn_msg = Strings.UPDATE_BLOCKED_RUNNING if reason == "UPDATE_BLOCKED_RUNNING" else Strings.UPDATE_BLOCKED_ARMED
-            self.gate_notice_lbl.setText(f"⚠ {warn_msg}")
-            self.gate_notice_lbl.show()
+            self._show_gate_notice(f"⚠ {warn_msg}")
 
     def _on_download_failed(self, error: str) -> None:
         self.later_btn.setEnabled(True)
@@ -251,8 +271,7 @@ class UpdateDialog(QDialog):
         safe, reason = can_safely_update(self.is_macro_running, self.is_scheduler_armed)
         if not safe:
             warn_msg = Strings.UPDATE_BLOCKED_RUNNING if reason == "UPDATE_BLOCKED_RUNNING" else Strings.UPDATE_BLOCKED_ARMED
-            self.gate_notice_lbl.setText(f"⚠ {warn_msg}")
-            self.gate_notice_lbl.show()
+            self._show_gate_notice(f"⚠ {warn_msg}")
             return
 
         try:
@@ -268,8 +287,7 @@ class UpdateDialog(QDialog):
             if app:
                 app.quit()
         except Exception as exc:
-            self.gate_notice_lbl.setText(f"Error launching installer: {exc}")
-            self.gate_notice_lbl.show()
+            self._show_gate_notice(Strings.UPDATE_LAUNCH_FAILED.format(error=exc))
 
     def closeEvent(self, event) -> None:
         """Cancel running worker on dialog close."""

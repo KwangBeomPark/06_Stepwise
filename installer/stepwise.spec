@@ -13,14 +13,12 @@ if not os.path.exists(os.path.join(project_root, 'src')):
     project_root = os.path.abspath('.')
 
 main_script = os.path.join(project_root, 'src', 'stepwise', '__main__.py')
-qss_file = os.path.join(project_root, 'src', 'stepwise', 'ui', 'styles.qss')
 icon_ico = os.path.join(project_root, 'assets', 'icons', 'stepwise.ico')
 icon_png = os.path.join(project_root, 'assets', 'icons', 'stepwise.png')
 ui_ico = os.path.join(project_root, 'src', 'stepwise', 'ui', 'stepwise.ico')
 ui_png = os.path.join(project_root, 'src', 'stepwise', 'ui', 'stepwise.png')
 
 added_files = [
-    (qss_file, 'stepwise/ui'),
     (icon_ico, 'assets/icons'),
     (icon_png, 'assets/icons'),
     (ui_ico, 'stepwise/ui'),
@@ -60,7 +58,9 @@ a = Analysis(
         'stepwise.app',
         'stepwise.cli',
         'stepwise.core',
+        'stepwise.core.action_registry',
         'stepwise.core.app_paths',
+        'stepwise.core.errors',
         'stepwise.core.models',
         'stepwise.core.schema',
         'stepwise.core.package',
@@ -79,6 +79,8 @@ a = Analysis(
         'stepwise.services.clipboard',
         'stepwise.services.matcher',
         'stepwise.services.hotkeys',
+        'stepwise.services.jiggler',
+        'stepwise.services.notifier',
         'stepwise.services.window_win',
         'stepwise.services.uia_win',
         'stepwise.services.schedule_diag',
@@ -90,9 +92,18 @@ a = Analysis(
         'stepwise.ui',
         'stepwise.ui.strings',
         'stepwise.ui.theme',
+        'stepwise.ui.async_worker',
+        'stepwise.ui.display_utils',
         'stepwise.ui.main_window',
+        'stepwise.ui.macro_document_controller',
+        'stepwise.ui.macro_edit_controller',
+        'stepwise.ui.macro_history',
+        'stepwise.ui.macro_properties_dialog',
+        'stepwise.ui.execution_coordinator',
+        'stepwise.ui.execution_helpers',
         'stepwise.ui.action_tree',
         'stepwise.ui.properties_panel',
+        'stepwise.ui.property_builders',
         'stepwise.ui.data_panel',
         'stepwise.ui.macro_library',
         'stepwise.ui.preflight_dialog',
@@ -103,6 +114,8 @@ a = Analysis(
         'stepwise.ui.update_dialog',
         'stepwise.ui.capture_overlay',
         'stepwise.ui.screen_crosshair',
+        'stepwise.ui.window_align_dialog',
+        'stepwise.ui.window_presets',
     ],
     hookspath=[],
     hooksconfig={},

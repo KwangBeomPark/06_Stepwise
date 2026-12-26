@@ -5,7 +5,9 @@ Uses standard dataclasses with zero heavy external dependencies.
 
 from __future__ import annotations
 
+import math
 import uuid
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Literal
@@ -53,6 +55,50 @@ class MacroSettings:
             poll_interval=float(data.get("poll_interval", 0.25)),
             type_mode=data.get("type_mode", "paste"),
         )
+
+
+def _safe_setting_float(
+    raw: Any,
+    default: float,
+    *,
+    gt: float | None = None,
+    ge: float | None = None,
+    le: float | None = None,
+) -> float:
+    if raw is None or isinstance(raw, bool):
+        return default
+    try:
+        val = float(raw)
+    except (ValueError, TypeError):
+        return default
+    if not math.isfinite(val):
+        return default
+    if gt is not None and not (val > gt):
+        return default
+    if ge is not None and val < ge:
+        return default
+    if le is not None and val > le:
+        return default
+    return val
+
+
+def macro_settings_from_user_settings(
+    user_settings: Mapping[str, Any] | None,
+) -> MacroSettings:
+    """Safely convert user settings into schema-valid MacroSettings defaults."""
+    cfg = user_settings or {}
+    raw_mode = cfg.get("type_mode")
+    type_mode: Literal["paste", "keystrokes"] = (
+        "keystrokes" if raw_mode == "keystrokes" else "paste"
+    )
+    return MacroSettings(
+        default_wait_before=_safe_setting_float(cfg.get("default_wait_before"), 0.2, ge=0.0),
+        image_confidence=_safe_setting_float(
+            cfg.get("image_confidence"), 0.95, gt=0.0, le=1.0
+        ),
+        poll_interval=_safe_setting_float(cfg.get("poll_interval"), 0.25, gt=0.0),
+        type_mode=type_mode,
+    )
 
 
 @dataclass
@@ -340,6 +386,23 @@ class Macro:
     setup: list[ActionItem] = field(default_factory=list)
     per_row: list[ActionItem] = field(default_factory=list)
     cleanup: list[ActionItem] = field(default_factory=list)
+
+    def all_actions(self, *, include_groups: bool = True) -> list[ActionItem]:
+        """Return all actions across Setup, Per Row, and Cleanup in execution order."""
+        result: list[ActionItem] = []
+
+        def walk(items: list[ActionItem]) -> None:
+            for item in items:
+                if item.type == "group":
+                    if include_groups:
+                        result.append(item)
+                    walk(item.items)
+                else:
+                    result.append(item)
+
+        for section in ("setup", "per_row", "cleanup"):
+            walk(getattr(self, section))
+        return result
 
     def find_action_location(self, action: ActionItem) -> ActionLocation | None:
         """Find the owning list at any group depth, matching by object identity."""

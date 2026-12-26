@@ -121,6 +121,23 @@ Możesz bezpiecznie uruchomić przetwarzanie setek rekordów.
 
 ---
 
+## ✨ 6. Kluczowe funkcje edycji i bezpieczeństwa (v0.5)
+
+- **Wygodna edycja**: Obsługa Cofnij/Ponów (`Ctrl+Z` / `Ctrl+Y`), przeciąganie kroków (**Drag & Drop**), grupowanie/rozgrupowywanie z menu kontekstowego, wyszukiwanie kroków oraz test pojedynczego kroku.
+- **Wiele monitorów i wyrównywanie okien**:
+  - Podczas przechwytywania (`F8`, `Ctrl+F8`, `F9`) naciśnij **`Tab`**, aby przełączyć aktywny monitor (obsługa mieszanego DPI).
+  - Dodaj krok **Window Bounds (`window_set_bounds`)** w sekcji `SETUP`, aby automatycznie ustawić okno docelowe w stałej pozycji i rozmiarze.
+- **Kontrola wykonania i harmonogram nocny**:
+  - **`F11`** wstrzymuje/wznawia działanie, a **`F12`** natychmiast je zatrzymuje.
+  - **Harmonogram nocny (Armed Mode)** z funkcją **Anti-Lock Jiggler** i powiadomieniami **Webhook** wspiera bezobsługowe uruchomienia na Cloud PC.
+- **Współpraca w folderach sieciowych i eksport Excel**:
+  - Pliki blokady `.lock` chronią przed równoczesnym nadpisaniem; w folderach tylko do odczytu makro otwiera się w trybie **`[Read-Only]`** i proponuje zapisanie kopii.
+  - Wyniki wykonania można wyeksportować do nowego pliku Excel (`.xlsx`) bez modyfikacji pliku źródłowego.
+- **Motywy, języki i weryfikowane aktualizacje**:
+  - Przełączaj motyw ciemny/jasny oraz język (EN/KO) bezpośrednio na pasku narzędzi i sprawdzaj aktualizacje z weryfikacją podpisu Authenticode w menu Pomoc.
+
+---
+
 ## ❓ Najczęściej zadawane pytania (FAQ)
 
 **P1. Czy mogę wpisać hasło do kroków makra?**  

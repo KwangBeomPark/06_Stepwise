@@ -40,23 +40,32 @@
 
 ### 1. 3구역 명확한 워크플로우 (3-Section Pipeline)
 매크로 흐름이 복잡하게 얽히지 않도록 직관적인 3단계 구조를 제공합니다:
-- **Setup (초기화 1회)**: ERP 실행, 특정 T-Code 입력, 조회 메뉴 진입
+- **Setup (초기화 1회)**: 대상 창 위치·크기 정렬(`window_set_bounds`), T-Code 입력, 초기 조회 화면 준비
 - **Per Row (행별 반복)**: 엑셀/CSV 데이터의 각 행을 읽어 `{VendorCode}`, `{Amount}` 등의 변수를 순차 입력
-- **Cleanup (마무리 1회)**: 작업 요약 로그 기록 및 트랜잭션 닫기
+- **Cleanup (마무리 1회)**: 작업 요약 기록 및 트랜잭션 창 닫기
 
 ### 2. Guard & Verify 시각 안전장치 (Computer Vision Safety)
 - **Guard (사전 확인)**: 특정 입력 필드나 창이 정상적으로 열려 있는지 화면 템플릿 매칭으로 먼저 확인한 후 동작을 수행합니다.
 - **Verify (사후 검증)**: 저장 버튼을 누른 후 "저장 완료" 토스트나 메시지가 화면에 떴는지 확인합니다.
-- **화면 프리즈 캡처 도우미**: `F8`(좌표 즉시 지정), `F9`(화면 일시정지 후 드래그 캡처)를 통해 개발자 지식 없이도 마우스로 대상 요소를 등록합니다.
+- **다중 모니터 캡처 도우미**: `F8`(좌표 지정), `Ctrl+F8`(UI 요소 선택), `F9`(화면 일시정지 후 영역 캡처)에서 `Tab` 키로 보조 모니터까지 자유롭게 전환해 캡처할 수 있습니다.
 
 ### 3. 실패 즉시 중지 및 원본 보존 (Fail-Fast & Non-Destructive)
 - 화면 이상이나 타임아웃 발생 시 **무분별한 재시도나 건너뛰기 없이 즉시 실행을 중단**합니다.
-- 원본 엑셀/CSV 파일은 절대 변형하지 않으며, 실시간으로 별도의 결과 CSV 파일에 행별 성공/실패 여부와 스크린샷을 기록합니다.
-- 작업이 멈추더라도 결과 CSV를 바탕으로 **실패/미처리 행부터 즉시 이어서 실행(Resume)** 할 수 있습니다.
+- 원본 엑셀/CSV 파일은 절대 변형하지 않으며, 실시간 결과 CSV·실패 진단 스크린샷·안전한 Excel(`.xlsx`) 결과 내보내기를 제공합니다.
+- 작업이 멈추더라도 결과 기록을 바탕으로 **실패/미처리 행부터 즉시 이어서 실행(Resume)** 할 수 있습니다.
 
-### 4. 속도 조절 & F12 비상 정지 (Speed Control & Emergency Stop)
-- 사내 네트워크가 느린 날에도 매크로 수정 없이 **Normal / Slow(+0.5s) / Very slow(+1.0s)** 버튼 하나로 전체 속도를 손쉽게 제어합니다.
-- 실행 중 이상 감지 시 Win32 전역 단축키 **F12**를 누르면 대기 시간 없이 0.01초 내에 즉시 모든 동작이 멈춥니다.
+### 4. 속도 조절·야간 예약·F12 비상 정지
+- 사내망이 느린 날에도 매크로 수정 없이 **Normal / Slow(+0.5s) / Very slow(+1.0s)** 버튼 하나로 전체 속도를 제어하고, **F11**로 일시정지/재개, **F12**로 0.01초 내 즉시 비상 정지할 수 있습니다.
+- **야간 무인 예약 실행기(Armed Mode)**, **화면 잠금 방지(Anti-Lock Jiggler)**, **실행 결과 웹훅 알림**으로 Cloud PC 야간 배치 실행을 지원합니다.
+
+---
+
+## ✨ 주요 편집 및 협업 기능 (v0.5.2)
+
+- **편리한 워크플로우 편집**: 실행 취소/재실행(`Ctrl+Z` / `Ctrl+Y`), 다중 선택 드래그 정렬, 그룹 묶기/해제, 단계 검색, 단일 스텝 즉시 테스트.
+- **한/영 다국어 및 다크/라이트 테마**: UI 전체 실시간 언어 전환 및 의미 토큰 기반 다크/라이트 테마 지원.
+- **안전한 공유 폴더 협업**: 크로스 프로세스 `.lock` 편집 잠금·하트비트, 읽기 전용 폴더의 `[읽기 전용]` 열기 및 다른 이름으로 저장 유도, 저장 전 외부 파일 변경 감지, `.swm`/`.json` 원자적 저장.
+- **서명 검증 내장 자동 업데이트**: GitHub 릴리즈 비동기 확인 및 SHA-256·Windows Authenticode 디지털 서명 검증.
 
 ---
 
@@ -72,7 +81,7 @@
 
 ### 1. 인스톨러로 간편 설치 (일반 사용자용)
 사내 IT 관리자 권한 없이 일반 사용자 폴더(`%LOCALAPPDATA%\Programs\Stepwise`)에 설치됩니다.
-- [GitHub Releases](https://github.com/KwangBeomPark/06_Stepwise/releases)에서 설치 파일을 내려받아 실행합니다.
+- [GitHub Releases](https://github.com/KwangBeomPark/06_Stepwise/releases)에서 `App06_Stepwise_Setup_v<version>.exe` 설치 파일을 내려받아 실행합니다.
 - 바탕화면 바로가기 또는 시작 메뉴에서 `Stepwise` 실행
 
 ### 2. 소스 코드에서 바로 실행 (개발자용)
@@ -93,16 +102,16 @@ python -m stepwise
 
 ---
 
-## 🧪 품질 및 검증 현황 (Quality Gates)
+## 🧪 품질 및 검증 현황 (v0.5.2)
 
-Stepwise는 엔터프라이즈 환경에서의 무결성과 안정성을 보장하기 위해 엄격한 사전 테스트를 거쳤습니다.
+Stepwise는 엔터프라이즈 환경에서의 무결성과 안정성을 보장하기 위해 자동 테스트·린트·배포 검증을 거칩니다.
 
 | 검증 분야 | 검증 도구 | 검증 결과 | 상세 내용 |
 | :--- | :--- | :---: | :--- |
-| **단위/통합 테스트** | `pytest` | **42 / 42 통과** | 모델, 변수 보간, Win32 입력, 템플릿 매칭, 러너 전원 통과 |
-| **코드 스타일 & 린트** | `ruff` | **0 Warnings, 0 Errors** | PEP 8 및 최신 Python 클린 코드 컨벤션 준수 |
-| **Windows 스파이크** | Win32 API | **9대 항목 통과** | DPI 배율, SendInput, 가상화면 캡처, F12 핫키 검증 완료 |
-| **패키징 검증** | PyInstaller + Inno Setup | **빌드 성공** | 독립 설치 프로그램(`Stepwise-Setup-0.1.0.exe`, 71.5 MB) 생성 |
+| **단위/통합 테스트** | `pytest` | **383 / 383 통과** | 모델·스키마·패키지, Win32 입력/창/잠금, OpenCV 매칭, 러너, 다중 모니터 및 PySide6 UI |
+| **코드 스타일 & 린트** | `ruff` | **0 Warnings, 0 Errors** | PEP 8 및 최신 Python 3.12+ 클린 코드 컨벤션 준수 |
+| **Windows 스파이크** | Win32 API | **9대 항목 통과** | Per-Monitor DPI, SendInput, 가상화면 캡처, 세션 잠금 감지, F12 전역 핫키 |
+| **패키징·서명 계약** | PyInstaller + Inno Setup | **3종 공식 산출물** | `App06_Stepwise_Setup_v<version>.exe` + `build-manifest.v<version>.json` + `SHA256SUMS.v<version>.txt` |
 
 ---
 
@@ -111,29 +120,42 @@ Stepwise는 엔터프라이즈 환경에서의 무결성과 안정성을 보장�
 ```text
 06_Stepwise/
 ├── assets/
+│   ├── icons/               # 앱 아이콘 (.ico / .png)
 │   └── images/              # README 및 매뉴얼 시각 자료
 ├── docs/
+│   ├── CODE_MAP.md          # 공개 아키텍처 및 모듈 계약 지도
+│   ├── USER_DATA.md         # 사용자 설정 백업·검증 복원 기준
+│   ├── manual/              # 사용자 매뉴얼 (KO / EN / PL)
 │   ├── it-request.md        # 사내 IT 보안 승인용 화이트리스트 신청서
 │   └── m0-report.md         # Windows 9대 환경 검증 기술 스파이크 보고서
 ├── installer/
-│   ├── setup.iss            # 유일한 논어드민 설치 정의
+│   ├── setup.iss            # 유일한 논어드민 Inno Setup 설치 정의
 │   ├── stepwise.iss         # setup.iss를 포함하는 호환 진입점
 │   └── stepwise.spec        # PyInstaller Onedir 빌드 최적화 스펙
-├── release/dist/
-│   └── Stepwise-Setup-0.1.0.exe # 배포용 단일 설치 프로그램
+├── scripts/
+│   ├── build.ps1            # 격리된 unsigned 빌드 및 출처 기록 스크립트
+│   ├── sign.ps1             # 대화형 스마트카드 서명 및 선택적 게시 스크립트
+│   ├── release_helpers.ps1  # 산출물 검증 및 GitHub 드래프트 릴리즈 도우미
+│   └── Manage-UserData.ps1  # UserSetting 백업 및 검증 복원 도구
 ├── src/stepwise/
-│   ├── app.py / __main__.py # 앱 진입점 및 Qt 런타임
-│   ├── cli.py               # 백그라운드/CLI 배치 러너
-│   ├── core/                # 데이터 모델, 스키마, .swm 패키지, 변수 치환
-│   ├── engine/              # 3구역 실행 러너, 8대 액션, 속도 조절, 결과 CSV 기록
-│   ├── services/            # Win32 SendInput, DPI/화면 캡처, OpenCV 매칭, 핫키
-│   └── ui/                  # PySide6 GUI (트리 뷰, 동적 속성창, 플로팅 패널)
-├── tests/                   # pytest 단위 및 통합 테스트 슈트
-├── tools/
-│   ├── dummy_erp.py         # 매크로 검증용 가상 ERP GUI 시뮬레이터
-│   └── spike/               # Windows 저수준 동작 검증 스파이크 스크립트
-└── stepwise-dev-guide.md    # 전체 기술 설계 및 개발 가이드
+│   ├── app.py / __main__.py # 앱 진입점, Per-Monitor V2 DPI 및 Qt 런타임
+│   ├── cli.py               # 백그라운드/CLI 배치 러너 (.swm/.json + .xlsx/.csv)
+│   ├── core/                # 모델, 액션 레지스트리, 도메인 예외, 스키마, .swm/.json 입출력, 변수 치환
+│   ├── engine/              # 3구역 실행 러너, 액션 핸들러, 속도 조절, 사전점검, 결과 CSV 기록
+│   ├── services/            # Win32 SendInput, 창/UIA, 다중 모니터 캡처, OpenCV 매칭, 잠금, 업데이터
+│   └── ui/                  # PySide6 GUI (MainWindow + 컨트롤러, 동작 트리, 속성 빌더, 대화상자, 한/영, 테마)
+├── tests/                   # pytest 단위/UI 테스트 및 PowerShell 배포·백업 검증
+├── RELEASE_CHECKLIST.md     # 릴리즈 검증·서명 체크리스트
+└── stepwise-dev-guide.md    # 초기 기술 설계 및 마일스톤 가이드
 ```
+
+---
+
+## 📦 백업·표준화·릴리즈
+
+- **코드 지도·표준 기준**: [공개 코드 지도](docs/CODE_MAP.md)와 [6개 앱 공통 정비 기준](docs/SUITE_STANDARDIZATION.md)에서 모듈 책임과 공통 기준을 확인할 수 있습니다.
+- **사용자 설정 백업**: [백업·검증 복원 안내](docs/USER_DATA.md)와 [백업 도구](scripts/Manage-UserData.ps1)는 `UserSetting` 전체를 기본으로 보존하며 `-SettingsOnly`는 기본 결과 폴더를 제외합니다. 사용자 지정 외부 매크로·결과 폴더 및 원본 Excel/CSV는 별도로 백업해야 합니다. 설정 저장 실패 시 창을 닫지 않고 원래 값과 저장 파일을 보존합니다([설정·구조·사용 문구 검수](docs/STANDARDIZATION_PHASE3_5_REVIEW.md)).
+- **서명 배포 절차**: `scripts/build.ps1`은 공식 파일을 건드리지 않고 고유한 `build/unsigned` 빌드와 출처 정보를 만듭니다. 변경을 커밋하고 다시 빌드한 뒤 사용자 서명 세션에서 `scripts/sign.ps1 -BuildRoot <표시된 빌드 폴더> -CertificateThumbprint <서명 인증서 지문>`을 실행합니다. 앱 서명 후 `App06_Stepwise_Setup_v<version>.exe` 설치 파일 한 개와 `build-manifest.v<version>.json`, `SHA256SUMS.v<version>.txt`를 검증합니다(설치 별칭·포터블 ZIP 미생성). GitHub 게시는 별도 `-Publish`와 같은 커밋을 가리키는 원격 태그가 필요하며 기존 자산을 검증한 후 누락분만 올립니다. 자세한 내용은 [릴리스 체크리스트](RELEASE_CHECKLIST.md)를 참고하세요.
 
 ---
 
@@ -148,15 +170,3 @@ Stepwise는 엔터프라이즈 환경에서의 무결성과 안정성을 보장�
 ## 📄 라이선스 (License)
 
 본 프로젝트는 [MIT License](LICENSE)에 따라 자유롭게 사용, 수정, 배포할 수 있습니다.
-
-
-공통 설치·설정·배포 정비의 기준과 현재 예외는 [6개 앱 공통 정비 기준](docs/SUITE_STANDARDIZATION.md)을 참고하세요.
-
-[공개 코드 지도](docs/CODE_MAP.md)에서 모듈과 실제 설정·결과 저장 흐름을 확인할 수 있습니다.
-[백업·검증 복원 안내](docs/USER_DATA.md)와 [백업 도구](scripts/Manage-UserData.ps1)는
-UserSetting 전체를 기본으로 보존하며 `-SettingsOnly`는 기본 결과 폴더를 제외합니다.
-사용자 지정 외부 매크로·결과 폴더 및 원본 Excel/CSV는 별도로 백업해야 합니다.
-설정 저장 실패 시 창을 닫지 않고 원래 값과 저장 파일을 보존합니다.
-[설정·구조·사용 문구 검수](docs/STANDARDIZATION_PHASE3_5_REVIEW.md)를 참고하세요.
-
-`scripts/build.ps1`은 공식 파일을 건드리지 않고 고유한 `build/unsigned` 빌드와 출처 정보를 만듭니다. 변경을 커밋하고 다시 빌드한 뒤 사용자 서명 세션에서 `scripts/sign.ps1 -BuildRoot <표시된 빌드 폴더> -CertificateThumbprint <서명 인증서 지문>`을 실행합니다. 앱 서명 후 `App06_Stepwise_Setup_v<version>.exe` 설치 파일 한 개와 `build-manifest.v<version>.json`, `SHA256SUMS.v<version>.txt`를 검증합니다. 설치 별칭·포터블 ZIP은 생성하지 않습니다. 버전별 장부를 사용해 기존 generic 장부를 보존합니다. GitHub 게시는 별도 `-Publish`와 같은 커밋을 가리키는 기존 원격 태그가 필요하며, 기존 자산을 검증한 후 누락분만 올립니다. 현재 [릴리스 체크리스트](RELEASE_CHECKLIST.md)를 참고하세요.

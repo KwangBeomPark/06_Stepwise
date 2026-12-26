@@ -10,6 +10,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
+from stepwise.ui.display_utils import map_physical_point_to_qt
+
 
 class ScreenCrosshairOverlay(QWidget):
     """Flashes a target crosshair over target screen coordinates."""
@@ -33,12 +35,7 @@ class ScreenCrosshairOverlay(QWidget):
 
         # Adjust physical coordinates to Qt logical coordinates
         screen = QApplication.primaryScreen()
-        dpr = float(screen.devicePixelRatio()) if screen else 1.0
-        if dpr <= 0:
-            dpr = 1.0
-        screen_origin = screen.geometry().topLeft() if screen else None
-        log_x = int(round(x / dpr)) + (screen_origin.x() if screen_origin else 0)
-        log_y = int(round(y / dpr)) + (screen_origin.y() if screen_origin else 0)
+        _, log_x, log_y, _ = map_physical_point_to_qt(x, y, primary_screen=screen)
 
         # Position overlay centered on target coordinate
         self.setGeometry(
@@ -116,16 +113,8 @@ class ElementHighlightOverlay(QWidget):
 
         self._label = label
         screen = QApplication.primaryScreen()
-        dpr = float(screen.devicePixelRatio()) if screen else 1.0
-        if dpr <= 0:
-            dpr = 1.0
-
         left, top, width, height = rect
-        screen_origin = screen.geometry().topLeft() if screen else None
-        ox = screen_origin.x() if screen_origin else 0
-        oy = screen_origin.y() if screen_origin else 0
-        log_x = int(round(left / dpr)) + ox
-        log_y = int(round(top / dpr)) + oy
+        _, log_x, log_y, dpr = map_physical_point_to_qt(left, top, primary_screen=screen)
         log_w = max(24, int(round(width / dpr)))
         log_h = max(24, int(round(height / dpr)))
 
