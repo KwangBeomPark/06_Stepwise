@@ -44,6 +44,14 @@ UsePreviousAppDir=yes
 CloseApplicationsFilter=Stepwise.exe
 VersionInfoVersion={#MyAppVersion}
 VersionInfoProductVersion={#MyAppVersion}
+#ifdef MySignToolName
+SignTool={#MySignToolName}
+SignToolRetryCount=0
+SignedUninstaller=yes
+#ifdef MySignedUninstallerDir
+SignedUninstallerDir={#MySignedUninstallerDir}
+#endif
+#endif
 
 [Languages]
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"

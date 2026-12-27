@@ -28,8 +28,8 @@ $BuildRoot = 'C:\Dev\GitHub\06_Stepwise\build\unsigned\<실제 빌드 ID>'
 .\scripts\sign.ps1 -BuildRoot $BuildRoot -CertificateThumbprint $env:STEPWISE_SIGNING_THUMBPRINT
 ```
 
-- [ ] 앱 내부 `Stepwise.exe`와 설치 EXE의 실제 서명·게시자·타임스탬프, 빌드 출처·manifest·checksum·파일 크기/SHA-256을 확인합니다.
-- [ ] 실제 Windows 환경에서 구버전 실행 중 종료/차단, 매크로 실행·중단·결과 경로, 다중 모니터 DPI·포커스·키보드 입력, 제거 후 `UserSetting`·외부 자료 보존을 확인합니다. (`pytest` 자동 테스트는 실제 서명·설치·물리 다중 모니터 환경을 대체하지 않습니다.)
+- [ ] 앱 내부 `Stepwise.exe`, Inno Setup 내부 `Setup.e32`(임시 설치 파일·`unins000.exe`), 외부 설치 EXE의 실제 서명·지문·게시자·타임스탬프와 빌드 출처·manifest·checksum·파일 크기/SHA-256을 확인합니다.
+- [ ] 실제 Windows 환경(Smart App Control 활성 PC 포함)에서 설치 → 앱 실행 → 제거를 수행해 `Microsoft-Windows-CodeIntegrity/Operational` 이벤트 `3077` 신규 **0건** 및 설치 폴더 `unins000.exe` 서명 `Valid`를 확인하고, 구버전 실행 중 종료/차단·매크로 실행/중단/결과 경로·다중 모니터 DPI/포커스/키보드 입력·제거 후 `UserSetting`/외부 자료 보존을 확인합니다. (`pytest` 자동 테스트는 실제 서명·설치·SAC·물리 다중 모니터 환경을 대체하지 않습니다.)
 - [ ] 아래 helper 검증이 반환한 3개 파일만 게시합니다.
 
 ```powershell
@@ -41,7 +41,7 @@ $ReleaseRoot = (Resolve-Path .\release).Path
 $Names = @(Assert-ReleaseArtifacts $ReleaseRoot $Version $Commit $Thumbprint)
 ```
 
-- [ ] 원격 `v<version>` 태그가 같은 승인 커밋인지 확인한 뒤 게시합니다(`sign.ps1 -Publish` 또는 아래 명시 draft 절차). 같은 태그의 기존 릴리스가 있으면 중단해 비교하며 기존 태그/자산을 이동·삭제·덮어쓰지 않습니다.
+- [ ] 원격 `v<version>` 태그가 같은 승인 커밋인지 확인한 뒤 아래 명시 draft 절차로 이미 설치 시험을 마친 `release\` 3개 파일을 게시합니다(재서명하지 않습니다). 같은 태그의 기존 릴리스가 있으면 중단해 비교하며 기존 태그/자산을 이동·삭제·덮어쓰지 않습니다.
 
 ```powershell
 $Repo = 'KwangBeomPark/06_Stepwise'
