@@ -15,7 +15,7 @@
 | **Opóźnienia sieci/systemu** | Klika na oślep bez sprawdzania, powodując **błędy, klikanie w złe pola lub awarie** | Sprawdza stan ekranu za pomocą analizy obrazu (`Guard`) i czeka na pojawienie się okna |
 | **W razie niespodziewanego błędu** | Kontynuuje działanie, prowadząc do **utraty danych lub duplikatów** | Natychmiast zatrzymuje pracę (`Fail-Fast`) i wskazuje dokładną przyczynę problemu |
 | **Oryginalny plik Excel** | Ryzyko uszkodzenia lub nadpisania pliku źródłowego | **Nigdy nie modyfikuje pliku źródłowego**; wyniki zapisuje w osobnym pliku CSV |
-| **Zatrzymanie awaryjne** | Trudne do przerwania w trakcie pętli | Błyskawiczne zatrzymanie w 0,01 sekundy klawiszem **F12** |
+| **Zatrzymanie awaryjne** | Trudne do przerwania w trakcie pętli | Natychmiastowe zatrzymanie klawiszem **F12** (GUI i CLI blokują uruchomienie, jeśli rejestracja F12 się nie powiedzie) |
 | **Uprawnienia instalacji** | Wymaga uprawnień administratora IT (Admin) | Działa od razu ze **standardowymi uprawnieniami użytkownika (Non-Admin)** |
 
 ---
@@ -29,10 +29,11 @@ Uruchamiasz Stepwise po raz pierwszy? Wykonaj te proste kroki, aby połączyć p
 1. Wybierz plik Excel  ➡️  2. Poznaj 3 sekcje  ➡️  3. Dodaj kliknięcie i tekst  ➡️  4. Uruchom i sprawdź
 ```
 
-### Krok 1: Wczytanie pliku danych Excel
-1. W górnym pasku narzędzi lub w prawej zakładce **[Data Preview]** kliknij przycisk **[Choose Data File...]**.
-2. Wybierz swój plik `.xlsx` lub `.csv` (np. zawierający kolumny: `KodDostawcy`, `NumerArtykulu`, `Ilosc`, `Cena`).
-3. Dane pojawią się w tabeli poniżej, a u góry wyświetlą się niebieskie przyciski zmiennych, np. `[+ {KodDostawcy}]`, `[+ {Ilosc}]`.
+### Krok 1: Wczytanie pliku danych Excel lub CSV
+1. W panelu **[Data Preview]** kliknij **[Choose Data File...]** lub przeciągnij i upuść plik `.xlsx` / `.csv` bezpośrednio na panel.
+   - Przykładowe kolumny: `KodDostawcy`, `NumerArtykulu`, `Ilosc`, `Cena`.
+2. W pasku opcji możesz wybrać **arkusz i wiersz nagłówka** (Excel) lub **kodowanie i separator** (CSV), a następnie kliknąć **[Apply]**. *(Jeśli zapisane opcje nie pasują do nowego pliku, program zaproponuje ponowne otwarcie z ustawieniami domyślnymi.)*
+3. Dane pojawią się w tabeli poniżej, a u góry wyświetlą się przewijane poziomo przyciski zmiennych (`[+ {KodDostawcy}]`, `[+ {Ilosc}]`), **podsumowanie statusów** i **filtr statusu** (`All / Failed / Incomplete / Done / Skipped`).
 
 ---
 
@@ -73,66 +74,75 @@ W głównym oknie drzewa akcji znajdują się 3 kluczowe sekcje:
 2. Stepwise zacznie pobierać dane od pierwszego wiersza i automatycznie wprowadzać je do systemu.
 3. **🚨 Zatrzymanie awaryjne (F12)**:
    - Jeśli cokolwiek pójdzie nie tak lub zechcesz natychmiast zatrzymać proces, naciśnij klawisz **`F12`** na klawiaturze.
-   - Program zatrzyma się w ułamku sekundy (0,01 s) w bezpieczny sposób.
+   - Naciśnięcie `F12` podczas odliczania lub wykonywania bezpiecznie przerywa bieg ze statusem `Interrupted`. Jeśli inny program blokuje klawisz `F12`, GUI i CLI nie uruchomią makra.
 
 ---
 
 ## 🛡️ 3. Wbudowane zabezpieczenia wizualne (Guard & Verify)
 
-W systemach korporacyjnych zdarzają się opóźnienia sieciowe, kręcące się wskaźniki ładowania lub nagłe okna dialogowe. Zabezpieczenia wizualne Stepwise gwarantują 100% pewności:
+W systemach korporacyjnych zdarzają się opóźnienia sieciowe, wskaźniki ładowania lub nagłe okna dialogowe. Zabezpieczenia wizualne Stepwise chronią przed błędnym kliknięciem i bezpiecznie zatrzymują proces w razie niezgodności:
 
 ### 1) Guard (Kontrola wstępna): „Sprawdź, czy okno jest otwarte przed kliknięciem!”
-- We właściwościach akcji zaznacz opcję **`[✓] Enable Guard`**.
-- Kliknij przycisk **[Capture (F9)]** — ekran zostanie zamrożony.
-- **Zaznacz myszą charakterystyczny fragment (np. nagłówek okna lub ikonę)**, który potwierdza gotowość ekranu.
-- **Działanie**: Stepwise upewni się, że wskazany element jest widoczny, zanim kliknie. Jeśli system się ładuje, program poczeka. Jeśli upłynie limit czasu, bezpiecznie zatrzyma proces.
+- Rozwiń sekcję **`▸ Advanced checks`** w dolnej części panelu właściwości.
+- W wierszu **Guard** kliknij **[📷 Capture]** — ekran zostanie zamrożony. *(Skrót `F9` służy wyłącznie do przechwytywania głównego obrazu akcji obrazkowych.)*
+- **Zaznacz myszą charakterystyczny fragment (np. nagłówek okna lub ikonę)** potwierdzający gotowość ekranu. W panelu pojawi się **klikalna miniatura podglądu** (kliknij, aby powiększyć).
+- **Działanie**: Stepwise upewni się, że wskazany element jest widoczny przed kliknięciem. Jeśli system się ładuje, program poczeka; po przekroczeniu limitu czasu bezpiecznie się zatrzyma.
 
 ### 2) Verify (Weryfikacja końcowa): „Potwierdź zapis przed przejściem do kolejnego wiersza!”
-- Na akcji kliknięcia przycisku „Zapisz” zaznacz **`[✓] Enable Verify`**.
-- Użyj **[Capture (F9)]** i zaznacz komunikat potwierdzający zapis (np. *"Dokument został pomyślnie zaksięgowany"*).
-- **Działanie**: Program przejdzie do kolejnego wiersza Excela dopiero wtedy, gdy na własne oczy upewni się, że dane zostały poprawnie zapisane w bazie.
+- Na akcji kliknięcia „Zapisz” użyj **[📷 Capture]** w wierszu **Verify** i zaznacz komunikat potwierdzający zapis (np. *"Dokument został pomyślnie zaksięgowany"*).
+- **Działanie**: Program przejdzie do kolejnego wiersza dopiero po potwierdzeniu zapisu na ekranie.
+
+### 3) Obszar wyszukiwania i wiele monitorów
+- Przechwycenie `F9` zapisuje dokładny obszar na wybranym monitorze (klawisz `Tab` przełącza monitory).
+- Gdy obszar wyszukiwania jest wyczyszczony, **kliknięcia obrazu, oczekiwanie, Guard i Verify** przeszukują **monitor główny** (ochrona przed kliknięciem na innym ekranie), natomiast **oczekiwanie na zniknięcie obrazu (`wait_image_gone`)** sprawdza **wszystkie monitory**, aby okno na drugim ekranie nie powodowało fałszywego sukcesu.
+- Nowo przechwycone (`F9`) kroki `wait_image_gone` automatycznie dodają **40 px marginesu** (w granicach monitora) do obszaru wyszukiwania na wypadek drobnego przesunięcia okna.
 
 ---
 
-## 📊 4. Masowe przetwarzanie i bezpieczeństwo danych
-
-Możesz bezpiecznie uruchomić przetwarzanie setek rekordów.
+## 📊 4. Masowe przetwarzanie, wyniki i ochrona przed duplikatami
 
 1. **Pełna ochrona pliku źródłowego**:
-   - Stepwise nigdy nie modyfikuje ani nie nadpisuje Twojego oryginalnego pliku Excel.
-2. **Raport wyników CSV w czasie rzeczywistym**:
-   - Podczas pracy tworzony jest plik `wyniki_<nazwa>_<data>.csv`, w którym na bieżąco rejestrowany jest status każdego wiersza (`SUCCESS`, `FAILED`, czas trwania, przyczyna zatrzymania).
-3. **Wznawianie od miejsca zatrzymania (Resume)**:
-   - Jeśli przy 45. wierszu wystąpił błąd systemowy, zamknij komunikat w ERP, kliknij prawym przyciskiem myszy na wiersz 45 w tabeli i wybierz **[Retry this row]** lub **[Run from this row]**. Nie musisz zaczynać wszystkiego od nowa.
+   - Stepwise nigdy nie modyfikuje ani nie nadpisuje oryginalnego pliku Excel/CSV.
+2. **Raport CSV w czasie rzeczywistym i zrzuty błędów ze wszystkich monitorów**:
+   - Podczas pracy na bieżąco zapisywany jest plik `<NazwaMakra>__<NazwaPliku>__results.csv`.
+   - Dla każdego wiersza zapisywany jest status `Done`, `Failed` lub `Interrupted`, skrót (hash) danych, czas trwania oraz przyczyna błędu. *(Wiersze oznaczone jako `Skipped` są pomijane przed uruchomieniem i nie trafiają do CSV, ale są uwzględniane w eksporcie wyników do Excela.)*
+   - W razie błędu zapisywany jest zrzut ekranu obejmujący **wszystkie monitory**, widoczny jako **klikalna miniatura** w oknie podsumowania.
+3. **Ochrona ukończonych wierszy i wznawianie (Resume)**:
+   - Po ponownym uruchomieniu aplikacji lub przeładowaniu pliku danych kliknięcie **[▶ Run]** lub **[⏰ Schedule]** sprawdza historię w CSV i pyta, czy **wykluczyć wcześniej ukończone wiersze (`Done`)** o zgodnym numerze i hashu danych (**[Exclude Completed & Continue]** / **[Run From Scratch]** / **[Cancel]**).
+   - Jeśli wartości ukończonych wierszy się zmieniły lub pliku historii nie można odczytać, program wyświetla ostrzeżenie przed kontynuacją.
+   - Menu prawego przycisku na wierszu oferuje: **[Retry this row]** (przywraca status `Pending`), **[Run only this row]** (pyta o potwierdzenie dla wiersza `Done`), **[Skip this row]** oraz **[Mark as Done]**.
 
 ---
 
 ## ⚡ 5. Regulacja prędkości i porady praktyczne
 
 ### 1) Praca przy wolnym łączu sieciowym
-- Skorzystaj z przełącznika prędkości w prawym górnym rogu paska narzędzi:
+- Wybierz prędkość w oknie **kontroli wstępnej (Preflight Dialog)** po kliknięciu **[▶ Run]** lub w oknie **harmonogramu nocnego**:
   - **Normal**: Standardowa prędkość optymalna (Zalecana).
-  - **Slow (+0.5s)**: Dodatkowe 0,5 sekundy odstępu między każdym krokiem.
+  - **Slow (+0.5s)**: Dodatkowe 0,5 sekundy odstępu między krokami.
   - **Very slow (+1.0s)**: Dodatkowa 1 sekunda odstępu przy dużych opóźnieniach serwera.
 
 ### 2) Rozdzielczość ekranu i stała pozycja okien
 - Zadbaj o to, aby okno programu docelowego (np. SAP) znajdowało się zawsze w tej samej pozycji i rozmiarze (np. zmaksymalizowane).
-- Na dolnym pasku stanu Stepwise automatycznie sprawdza, czy bieżąca rozdzielczość i skala DPI odpowiadają stanowi z momentu nagrywania makra (np. `1920x1080 @100% ✅`).
+- Dolny pasek stanu porównuje bieżącą rozdzielczość i skalę DPI z profilem ekranu odniesienia makra (domyślnie `1920x1080 @100%`).
 
 ---
 
-## ✨ 6. Kluczowe funkcje edycji i bezpieczeństwa (v0.5)
+## ✨ 6. Kluczowe funkcje edycji i bezpieczeństwa (v0.5.2)
 
-- **Wygodna edycja**: Obsługa Cofnij/Ponów (`Ctrl+Z` / `Ctrl+Y`), przeciąganie kroków (**Drag & Drop**), grupowanie/rozgrupowywanie z menu kontekstowego, wyszukiwanie kroków oraz test pojedynczego kroku.
+- **Wygodna edycja**: Cofnij/Ponów (`Ctrl+Z` / `Ctrl+Y`), przeciąganie kroków (**Drag & Drop**), grupowanie/rozgrupowywanie, wyszukiwanie i **filtry drzewa kroków** (`All / Guard·Verify / Disabled / Uses variables`), **Rozwiń / Zwiń wszystko**, przełączanie aktywności klawiszem **`Space`** oraz test pojedynczego kroku.
+- **Podgląd obrazów, menu i skróty**:
+  - Kliknij miniaturę obrazu w panelu właściwości lub podsumowaniu wykonania, aby otworzyć pełny podgląd.
+  - Menu **Macro** (`Save`, `Save As Ctrl+Shift+S`, `Import .swm/.json`, `Export .swm`) oraz **Help** (`Open User Manual`, `Keyboard Shortcuts F1`, `About`, `Check for Updates`). Nowy zapis, Zapisz jako i Eksport używają bezpiecznych pakietów `.swm`.
 - **Wiele monitorów i wyrównywanie okien**:
-  - Podczas przechwytywania (`F8`, `Ctrl+F8`, `F9`) naciśnij **`Tab`**, aby przełączyć aktywny monitor (obsługa mieszanego DPI).
+  - Podczas przechwytywania (`F8`, `Ctrl+F8`, `F9` dla akcji obrazkowych) naciśnij **`Tab`**, aby przełączyć aktywny monitor (obsługa mieszanego DPI).
   - Dodaj krok **Window Bounds (`window_set_bounds`)** w sekcji `SETUP`, aby automatycznie ustawić okno docelowe w stałej pozycji i rozmiarze.
 - **Kontrola wykonania i harmonogram nocny**:
   - **`F11`** wstrzymuje/wznawia działanie, a **`F12`** natychmiast je zatrzymuje.
-  - **Harmonogram nocny (Armed Mode)** z funkcją **Anti-Lock Jiggler** i powiadomieniami **Webhook** wspiera bezobsługowe uruchomienia na Cloud PC.
+  - **Harmonogram nocny (Armed Mode)** z **Anti-Lock Jiggler** wspiera bezobsługowe uruchomienia na Cloud PC; opcja **resetowania ukończonych wierszy jest domyślnie wyłączona** i ostrzega przy włączeniu. Powiadomienia **Webhook** konfiguruje się w **`Settings` → zakładka `Notifications`**.
 - **Współpraca w folderach sieciowych i eksport Excel**:
-  - Pliki blokady `.lock` chronią przed równoczesnym nadpisaniem; w folderach tylko do odczytu makro otwiera się w trybie **`[Read-Only]`** i proponuje zapisanie kopii.
-  - Wyniki wykonania można wyeksportować do nowego pliku Excel (`.xlsx`) bez modyfikacji pliku źródłowego.
+  - Pliki blokady `.lock` chronią przed równoczesnym nadpisaniem; w folderach tylko do odczytu makro otwiera się w trybie **`[Read-Only]`** i proponuje zapisanie kopii `.swm`.
+  - Wyniki wykonania (z godziną ukończenia i przyczyną błędu dla każdego wiersza) można wyeksportować do nowego pliku Excel (`.xlsx`).
 - **Motywy, języki i weryfikowane aktualizacje**:
   - Przełączaj motyw ciemny/jasny oraz język (EN/KO) bezpośrednio na pasku narzędzi i sprawdzaj aktualizacje z weryfikacją podpisu Authenticode w menu Pomoc.
 

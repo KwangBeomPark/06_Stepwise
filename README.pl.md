@@ -49,22 +49,23 @@ Przepływ pracy podzielony jest na przejrzystą, 3-etapową strukturę:
 - **Verify (Weryfikacja po akcji)**: Potwierdza, czy po kliknięciu pojawił się komunikat o sukcesie lub oczekiwany stan.
 - **Obsługa wielu monitorów**: Klawisz `F8` (współrzędne), `Ctrl+F8` (selektor UI) lub `F9` (zrzut wzorca obrazu) z przełączaniem monitorów klawiszem `Tab`.
 
-### 3. Fail-Fast i ochrona danych źródłowych
+### 3. Fail-Fast, ochrona danych źródłowych i zapobieganie duplikatom
 - W przypadku wystąpienia nieoczekiwanego okna lub przekroczenia limitu czasu Stepwise **zatrzymuje się natychmiast**.
 - Pliki źródłowe (`.xlsx`, `.csv`) **nigdy nie są modyfikowane**.
-- Status każdego wiersza, diagnostyczne zrzuty ekranu błędów oraz eksport wyników do Excela (`.xlsx`) umożliwiają natychmiastowe **wznowienie od nieprzetworzonego wiersza (Resume)**.
+- Raporty CSV wiersz po wierszu, zrzuty ekranu błędów ze wszystkich monitorów (z podglądem miniatury) oraz eksport do Excela (`.xlsx`) chronią każdy przebieg; przy ponownym uruchomieniu program sprawdza historię i pyta o **wykluczenie ukończonych wierszy (`Done`)**.
 
 ### 4. Kontrola prędkości, harmonogram nocny i zatrzymanie awaryjne F12
-- Dopasuj opóźnienia do pracy na pulpitach zdalnych: **Normal / Slow (+0.5s) / Very Slow (+1.0s)**, pauza/wznowienie **F11**, natychmiastowe zatrzymanie **F12**.
-- **Harmonogram nocny (Armed Mode)** z funkcją **Anti-Lock Jiggler** i powiadomieniami **Webhook** wspiera bezobsługową pracę na Cloud PC.
+- Wybierz prędkość **Normal / Slow (+0.5s) / Very Slow (+1.0s)** w oknie kontroli wstępnej lub harmonogramu, użyj pauzy **F11** lub natychmiastowego zatrzymania **F12** (GUI i CLI blokują start, jeśli rejestracja F12 zawiedzie).
+- **Harmonogram nocny (Armed Mode, resetowanie ukończonych wierszy domyślnie wyłączone)** z **Anti-Lock Jiggler** i powiadomieniami **Webhook** wspiera bezobsługową pracę na Cloud PC.
 
 ---
 
 ## ✨ Kluczowe funkcje edycji i współpracy (v0.5.2)
 
-- **Wygodny edytor**: Cofnij/Ponów (`Ctrl+Z` / `Ctrl+Y`), przeciąganie kroków (Drag & Drop), grupowanie/rozgrupowywanie i testowanie pojedynczego kroku.
+- **Wygodny edytor**: Cofnij/Ponów (`Ctrl+Z` / `Ctrl+Y`), przeciąganie kroków (Drag & Drop), grupowanie/rozgrupowywanie, filtry drzewa, przełączanie aktywności klawiszem `Space`, klikalne miniatury obrazów i test pojedynczego kroku.
+- **Opcje danych i menu Pomocy**: Wybór arkusza/wiersza nagłówka Excel oraz kodowania/separatora CSV z potwierdzeniem, filtr statusu wierszy, skróty klawiszowe `F1` i lokalny/GitHub podręcznik użytkownika.
 - **Interfejs i motywy**: Dwujęzyczny interfejs (EN/KO) oraz motyw ciemny i jasny.
-- **Bezpieczna praca w folderach współdzielonych**: Blokady edycji `.lock`, tryb tylko do odczytu w folderach bez uprawnień zapisu, wykrywanie zewnętrznych zmian przed zapisem oraz atomowy zapis `.swm`/`.json`.
+- **Bezpieczna praca w folderach współdzielonych**: Blokady edycji `.lock`, tryb tylko do odczytu w folderach bez uprawnień zapisu, wykrywanie zewnętrznych zmian przed zapisem oraz atomowy zapis pakietów `.swm` (zachowana zgodność z otwieraniem i `Ctrl+S` dla istniejących `.json`).
 - **Weryfikowane aktualizacje**: Sprawdzanie nowych wersji z weryfikacją sumy SHA-256 i podpisu cyfrowego Authenticode.
 
 ---

@@ -49,22 +49,24 @@ Workflows are structured into an intuitive, sequential 3-part hierarchy:
 - **Verify (Post-action Check)**: Validates that expected completion banners or confirmation dialogs have appeared.
 - **Multi-Monitor Capture Helpers**: Press `F8` to pick coordinates, `Ctrl+F8` for UI Element Selectors, or `F9` to freeze the display and drag-capture template areas (`Tab` switches monitors on multi-monitor / mixed-DPI setups).
 
-### 3. Fail-Fast & Non-Destructive Results
+### 3. Fail-Fast, Non-Destructive Results & Duplicate Prevention
 - If an unexpected screen or timeout occurs, Stepwise **halts immediately** rather than guessing or double-clicking.
 - Source data files (`.xlsx`, `.csv`) are **never modified or corrupted**.
-- Real-time row-by-row status, failure diagnostic screenshots, and safe Excel (`.xlsx`) result exports enable instantaneous **Resume Execution** from any pending or failed row.
+- Real-time row-by-row CSV logs, all-monitor failure diagnostic screenshots (with inline zoom preview), and safe Excel (`.xlsx`) exports protect every run.
+- After restarting or reloading data, Stepwise checks row numbers and hashes in the results CSV and prompts to **exclude matching previously completed (`Done`) rows** before launching or scheduling.
 
 ### 4. Smart Speed Control, Scheduling & F12 Emergency Stop
-- Adjust global timing delays on high-latency remote desktops with one click: **Normal / Slow (+0.5s) / Very Slow (+1.0s)**, pause/resume via **F11**, or halt immediately via **F12**.
-- **Night-Shift Scheduler (Armed Mode)** with **Anti-Lock Jiggler** and **Webhook Notifications** supports unattended Cloud PC runs.
+- Pick **Normal / Slow (+0.5s) / Very Slow (+1.0s)** in Preflight or Scheduler, pause/resume via **F11**, or halt immediately via **F12** (both GUI and CLI refuse to run if F12 registration fails).
+- **Night-Shift Scheduler (Armed Mode, reset-completed OFF by default)** with **Anti-Lock Jiggler** and **Webhook Notifications** supports unattended Cloud PC runs.
 
 ---
 
 ## ✨ Key Editing & Collaboration Features (v0.5.2)
 
-- **Rich Visual Editor**: Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), multi-select Drag-and-Drop reordering, Group/Ungroup, inline search, and live single-step testing.
+- **Rich Visual Editor**: Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), multi-select Drag-and-Drop reordering, Group/Ungroup, inline search & tree filters, Expand/Collapse All, `Space` enable/disable toggle, clickable image/failure thumbnails, and live single-step testing.
+- **Data Options & Help Menus**: Excel sheet/header-row & CSV encoding/delimiter controls with Apply (and default fallback prompt), horizontally scrollable variable chips, row status summary/filter, Macro menu (`Save As Ctrl+Shift+S`, Import/Export), and Help menu (`F1` shortcuts, bundled/GitHub manual).
 - **Bilingual UI & Adaptive Themes**: Full Korean / English switching and Dark / Light themes with semantic color tokens.
-- **Safe Team Collaboration**: Cross-process `.lock` file coordination with session heartbeat, read-only fallback on read-only network shares, external-modification detection before save, and atomic `.swm` / `.json` saves.
+- **Safe Team Collaboration**: Cross-process `.lock` file coordination with session heartbeat, read-only fallback on read-only network shares, external-modification detection before save, and atomic `.swm` package saves (existing `.json` open & `Ctrl+S` preserved).
 - **Built-in Verified Updates**: Non-blocking GitHub release checks with SHA-256 checksum and Windows Authenticode signature verification.
 
 ---
@@ -108,7 +110,7 @@ Stepwise is verified against automated test, lint, and packaging contracts:
 
 | Inspection Area | Tooling | Result | Details |
 | :--- | :--- | :---: | :--- |
-| **Unit & Integration Tests** | `pytest` | **383 / 383 PASSED** | Core models/schema/packages, Win32 input/window/locks, OpenCV matcher, runner, multi-monitor & PySide6 UI |
+| **Unit & Integration Tests** | `pytest` | **399 / 399 PASSED** | Core models/schema/packages, Win32 input/window/locks, OpenCV matcher, runner, resume safety, multi-monitor & PySide6 UI |
 | **Code Style & Linting** | `ruff` | **0 Warnings, 0 Errors** | Strict PEP 8, modern Python 3.12+ idioms, and import/bugbear rules |
 | **Windows OS Spikes** | Win32 API | **9 / 9 PASSED** | Per-Monitor DPI scaling, virtual screen capture, session lock detection, F12 global hotkey |
 | **Packaging & Installer** | PyInstaller + Inno Setup | **3-Asset Signed Contract** | Per-user installer `App06_Stepwise_Setup_v<version>.exe` + `build-manifest.v<version>.json` + `SHA256SUMS.v<version>.txt` |

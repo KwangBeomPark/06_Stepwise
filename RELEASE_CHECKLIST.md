@@ -1,15 +1,15 @@
 # Stepwise 사용자 릴리즈 체크리스트
 
-2026-12-26 **v0.5.2** 릴리즈 준비 기준. 공식 배포 계약은 설치 EXE `App06_Stepwise_Setup_v<version>.exe` 하나와 `build-manifest.v<version>.json`, `SHA256SUMS.v<version>.txt`의 **3개 공식 파일**입니다(설치 별칭·포터블 ZIP 미생성). 설치 AppId·`Stepwise.exe`·설치 폴더·`UserSetting`은 그대로 유지합니다.
+2026-12-27 **v0.5.2** 릴리즈 준비 기준. 공식 배포 계약은 설치 EXE `App06_Stepwise_Setup_v<version>.exe` 하나와 `build-manifest.v<version>.json`, `SHA256SUMS.v<version>.txt`의 **3개 공식 파일**입니다(설치 별칭·포터블 ZIP 미생성). 설치 AppId·`Stepwise.exe`·설치 폴더·`UserSetting`은 그대로 유지합니다.
 
-## 현재 자동 검증 현황 (v0.5.2 로컬 수정 기준)
+## 현재 자동 검증 현황 (v0.5.2 로컬 커밋 기준)
 
 - [x] 버전 일치 확인: `src/stepwise/__init__.py`, `pyproject.toml`, `installer/setup.iss` 모두 **`0.5.2`** (구버전 `0.5.1` 잔여 0건).
-- [x] 패키징 명세 동기화: `installer/stepwise.spec`에 `src/stepwise` 전체 모듈 등록 완료, 미사용 `styles.qss` 제거 완료.
-- [x] 정적 검사 및 자동 테스트 통과: `ruff check src tests` **0건 오류**, `pytest` **383 / 383 통과**, 전체 `.py`·`.spec`·`.gitattributes` `CRLF 0건`.
-- [x] 실제 앱 기동 스모크(격리 프로필) 통과: 부팅·편집/Undo/Redo/저장·한/영 및 테마 전환·주요 대화상자 6종 열기/닫기, Qt 경고 0건.
-- [x] 외부 교차 검수 완료: `claude-opus-5-6` 3라운드 최종 검수 **P0~P2 결함 0건** 확인.
-- [ ] **남은 사용자 관문**: 로컬 커밋 확정 → GitHub `main` 동기화 → clean 커밋 기반 unsigned 빌드 → 사용자 스마트카드 서명 → 실제 Windows 설치/업그레이드 확인 → GitHub Releases 게시.
+- [x] 패키징 명세 동기화: `installer/stepwise.spec`에 `src/stepwise` 전체 모듈(`help_dialogs`, `image_preview` 포함) 및 `USER_MANUAL.ko.md`/`USER_MANUAL.md` 번들 등록 완료, 미사용 `styles.qss` 제거 완료.
+- [x] 정적 검사 및 자동 테스트 통과: `ruff check src tests` **0건 오류**, `pytest` **399 / 399 통과**, 전체 `.py`·`.spec`·`.gitattributes` `CRLF 0건`.
+- [x] 실제 앱 기동 스모크(격리 프로필) 통과: 부팅·이미지 미리보기·데이터 옵션/필터·트리 필터·단축키/정보 대화상자·한/영 및 테마 전환, Qt 경고 0건.
+- [x] 외부 교차 검수 완료: Wave 1 · Wave 2-A · Wave 2-B · Wave 3 단계별 `claude-opus-5-6` 읽기 전용 교차 검수 통과(및 다음 단계 로드맵 `gpt-6.2-sol` + `claude-opus-5-6` 3라운드 합의 반영).
+- [ ] **남은 사용자 관문**: GitHub `main` 동기화 → clean 커밋 기반 unsigned 빌드 → 사용자 스마트카드 서명 → 실제 Windows 설치/업그레이드(보조 모니터·음수 좌표·데이터 재연결·도움말 메뉴 포함) 확인 → GitHub Releases 게시.
 
 ## 보존 범위 안내
 
