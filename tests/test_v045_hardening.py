@@ -603,7 +603,9 @@ def test_clipboard_restore_aborts_if_sequence_mismatch_inside_lock():
 
 
 def test_on_run_only_row_targets_exact_row_even_if_row_1_is_done_or_skipped(qapp: QApplication):
-    """Codex Sol audit regression: Run-only Row 1 must NEVER slip to Row 2 when Row 1 is Done/Skipped."""
+    """Codex Sol audit regression: Run-only Row 1 warns on Done, and when confirmed runs Row 1 (never Row 2)."""
+    from PySide6.QtWidgets import QMessageBox
+
     win = MainWindow()
     win._current_macro = Macro(name="TestMacro", per_row=[ActionItem(type="wait", seconds=0.01)])
     win._data_rows = [{"val": "row1_done"}, {"val": "row2_pending"}]
@@ -618,8 +620,25 @@ def test_on_run_only_row_targets_exact_row_even_if_row_1_is_done_or_skipped(qapp
         patch("stepwise.ui.main_window.threading.Thread", DeferredThread),
         patch("stepwise.ui.main_window.run_macro"),
         patch("stepwise.ui.main_window.ExecutionSnapshot") as mock_snap,
+        patch(
+            "stepwise.ui.main_window.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.No,
+        ),
     ):
-        # User right clicks Row 1 and chooses "Run only this row"
+        win._on_run_only_row(1)
+        assert mock_snap.call_count == 0
+
+    with (
+        patch("stepwise.ui.main_window.GlobalHotkeyManager", FakeHotkeys),
+        patch("stepwise.ui.main_window.threading.Thread", DeferredThread),
+        patch("stepwise.ui.main_window.run_macro"),
+        patch("stepwise.ui.main_window.ExecutionSnapshot") as mock_snap,
+        patch(
+            "stepwise.ui.main_window.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ),
+    ):
+        # User right clicks Row 1, chooses "Run only this row", and confirms re-running Done row
         win._on_run_only_row(1)
         assert mock_snap.call_count == 1
         snap_kwargs = mock_snap.call_args[1]
@@ -863,7 +882,9 @@ def test_type_unicode_step_by_step_atomic_surrogates_and_partial_cleanup():
 
 
 def test_toolbar_test_1_row_runs_even_if_row_marked_done(qapp: QApplication):
-    """Toolbar 'Test 1 Row' must execute the selected row even if it was previously marked Done."""
+    """Toolbar 'Test 1 Row' warns on Done row (default No) and runs it when user confirms Yes."""
+    from PySide6.QtWidgets import QMessageBox
+
     win = MainWindow()
     win._current_macro = Macro(name="TestMacro", per_row=[ActionItem(type="wait", seconds=0.01)])
     win._data_rows = [{"val": "done_row"}, {"val": "other_row"}]
@@ -879,6 +900,23 @@ def test_toolbar_test_1_row_runs_even_if_row_marked_done(qapp: QApplication):
         patch("stepwise.ui.main_window.threading.Thread", DeferredThread),
         patch("stepwise.ui.main_window.run_macro"),
         patch("stepwise.ui.main_window.ExecutionSnapshot") as mock_snap,
+        patch(
+            "stepwise.ui.main_window.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.No,
+        ),
+    ):
+        win._on_test_1_row_clicked()
+        assert mock_snap.call_count == 0
+
+    with (
+        patch("stepwise.ui.main_window.GlobalHotkeyManager", FakeHotkeys),
+        patch("stepwise.ui.main_window.threading.Thread", DeferredThread),
+        patch("stepwise.ui.main_window.run_macro"),
+        patch("stepwise.ui.main_window.ExecutionSnapshot") as mock_snap,
+        patch(
+            "stepwise.ui.main_window.QMessageBox.question",
+            return_value=QMessageBox.StandardButton.Yes,
+        ),
     ):
         win._on_test_1_row_clicked()
         assert mock_snap.call_count == 1
@@ -1128,15 +1166,20 @@ def test_scheduler_dialog_all_done_with_reset_checkbox(qapp: QApplication):
         row_numbers=nums,
         excluded_row_numbers=excluded,
     )
-    # Default: chk_reset_before_run is checked -> no ALL_ROWS_EXCLUDED error
-    assert not any(d.title == Strings.ISSUE_ALL_ROWS_EXCLUDED for d in dlg.diagnostics)
-
-    # When user unchecks reset_before_run, ALL_ROWS_EXCLUDED blocking error appears
-    dlg.chk_reset_before_run.setChecked(False)
+    # Safe default: chk_reset_before_run is unchecked -> ALL_ROWS_EXCLUDED blocks until user opts in
+    assert dlg.chk_reset_before_run.isChecked() is False
     assert any(d.title == Strings.ISSUE_ALL_ROWS_EXCLUDED for d in dlg.diagnostics)
     assert dlg.has_blocking_errors() is True
 
-    # Re-checking clears blocking error
+    # Explicitly checking reset_before_run clears blocking error and warns about re-executing Done rows
     dlg.chk_reset_before_run.setChecked(True)
     assert not any(d.title == Strings.ISSUE_ALL_ROWS_EXCLUDED for d in dlg.diagnostics)
+    assert any(
+        d.level == "warn" and d.title == Strings.SCHEDULER_RESET_REEXEC_WARN.format(count=2)
+        for d in dlg.diagnostics
+    )
+
+    # Unchecking restores the blocking error
+    dlg.chk_reset_before_run.setChecked(False)
+    assert any(d.title == Strings.ISSUE_ALL_ROWS_EXCLUDED for d in dlg.diagnostics)
     dlg.close()

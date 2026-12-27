@@ -12,7 +12,7 @@ Features:
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from datetime import datetime
 
 from PySide6.QtCore import QPoint, Qt, Signal
@@ -128,6 +128,7 @@ class DataPanel(QWidget):
         self._status_filter: str = "all"
         self._hidden_selected_row_number: int | None = None
         self._last_load_error: Exception | None = None
+        self._data_load_epoch: int = 0
         # Optional hook run before the file dialog opens (e.g. to cancel pending input).
         self.before_prompt: Callable[[], None] | None = None
         self.setAcceptDrops(True)
@@ -569,6 +570,7 @@ class DataPanel(QWidget):
         self._row_numbers = row_nums
         self._row_statuses.clear()
         self._row_details.clear()
+        self._data_load_epoch += 1
         self.btn_export.setEnabled(len(rows) > 0)
 
         self._sync_source_options_ui(filepath)
@@ -883,6 +885,103 @@ class DataPanel(QWidget):
         if logical_index >= 2:
             col_name = self._headers[logical_index - 2]
             self.insert_variable_requested.emit(f"{{{col_name}}}")
+
+    @property
+    def data_load_epoch(self) -> int:
+        """Monotonic counter incremented each time a data file is freshly loaded."""
+        return self._data_load_epoch
+
+    def restore_done_rows(
+        self,
+        row_numbers: Collection[int],
+        *,
+        timestamp: str = "",
+        row_timestamps: Mapping[int, str] | None = None,
+    ) -> int:
+        """Mark previously completed row numbers as Done in bulk and refresh filter/summary."""
+        target_set = set(row_numbers)
+        if not target_set:
+            return 0
+        display_text = format_status_display("Done")
+        restored = 0
+        for idx, r_num in enumerate(self._row_numbers):
+            if r_num not in target_set:
+                continue
+            self._row_statuses[r_num] = "Done"
+            row_ts = (
+                row_timestamps.get(r_num, "")
+                if row_timestamps is not None
+                else timestamp
+            )
+            if row_ts:
+                dt = self._row_details.setdefault(r_num, {})
+                dt["timestamp"] = row_ts
+                dt["reason"] = ""
+            item = self.table.item(idx, 1)
+            if item:
+                item.setText(display_text)
+                item.setData(Qt.ItemDataRole.UserRole, "Done")
+                self._apply_status_style(item, "Done")
+            restored += 1
+        if restored:
+            self._apply_status_filter()
+            self._update_status_summary()
+        return restored
+
+    def restore_row_states(
+        self,
+        row_statuses: Mapping[int, str],
+        row_details: Mapping[int, Mapping[str, str]] | None = None,
+    ) -> None:
+        """Replace in-memory and visual table row statuses/details for the current data file."""
+        self._row_statuses.clear()
+        self._row_details.clear()
+        self._hidden_selected_row_number = None
+        for idx, r_num in enumerate(self._row_numbers):
+            raw_status = row_statuses.get(r_num)
+            item = self.table.item(idx, 1)
+            if raw_status:
+                canonical = normalize_status_code(raw_status)
+                self._row_statuses[r_num] = canonical
+                if item:
+                    item.setText(format_status_display(canonical))
+                    item.setData(Qt.ItemDataRole.UserRole, canonical)
+                    self._apply_status_style(item, canonical)
+            else:
+                if item:
+                    item.setText("")
+                    item.setData(Qt.ItemDataRole.UserRole, "Pending")
+                    self._apply_status_style(item, "Pending")
+            if row_details and r_num in row_details:
+                self._row_details[r_num] = dict(row_details[r_num])
+        self._apply_status_filter()
+        self._update_status_summary()
+
+    def reset_row_statuses(
+        self,
+        *,
+        row_numbers: Collection[int] | None = None,
+        only_done: bool = False,
+    ) -> None:
+        """Reset statuses back to Pending, optionally scoped to specific rows and/or Done only."""
+        if row_numbers is None and not only_done:
+            self.reset_all_statuses()
+            return
+        target_set = set(row_numbers) if row_numbers is not None else None
+        for idx, r_num in enumerate(self._row_numbers):
+            if target_set is not None and r_num not in target_set:
+                continue
+            if only_done and normalize_status_code(self._row_statuses.get(r_num, "Pending")) != "Done":
+                continue
+            self._row_statuses.pop(r_num, None)
+            self._row_details.pop(r_num, None)
+            item = self.table.item(idx, 1)
+            if item:
+                item.setText("")
+                item.setData(Qt.ItemDataRole.UserRole, "Pending")
+                self._apply_status_style(item, "Pending")
+        self._apply_status_filter()
+        self._update_status_summary()
 
     def reset_all_statuses(self) -> None:
         """Reset all row statuses back to blank / Pending."""

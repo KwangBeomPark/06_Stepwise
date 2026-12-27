@@ -18,6 +18,7 @@ from stepwise.core.migration import migrate_macro_data
 from stepwise.core.models import Macro
 from stepwise.core.package import load_package
 from stepwise.core.schema import CURRENT_SCHEMA_VERSION, validate_macro_dict
+from stepwise.engine.results import ResultsManager
 from stepwise.engine.runner import ExecutionCallbacks, RunSummary, run_macro
 from stepwise.engine.timing import ExecutionController, SpeedMode
 from stepwise.services.data_source import read_data_file
@@ -116,6 +117,24 @@ def main() -> None:
                 delimiter=ds.delimiter if (ds_matches and ext_type == "csv") else None,
             )
             print(f"Loaded {len(rows_data)} rows from {args.data}")
+            check_nums = row_numbers[:1] if args.run_1_row else row_numbers
+            check_rows = rows_data[:1] if args.run_1_row else rows_data
+            res_mgr = ResultsManager(
+                macro_obj.name, data_filepath, results_dir=results_dir, create_dir=False
+            )
+            hist = res_mgr.analyze_resume_candidates(check_nums, check_rows)
+            if hist.read_errors:
+                print(f"Warning: Could not read previous results history: {hist.read_errors[0]}")
+            if hist.done_rows:
+                print(
+                    f"Warning: {len(hist.done_rows)} row(s) already marked Done in previous "
+                    "results history; CLI executes all target rows."
+                )
+            if hist.changed_done_rows:
+                print(
+                    f"Warning: {len(hist.changed_done_rows)} previously Done row(s) changed "
+                    "values and will run again."
+                )
 
         controller = ExecutionController()
         hotkeys = GlobalHotkeyManager()

@@ -80,14 +80,34 @@ class RowResultRecord:
         }
 
 
+@dataclass(frozen=True)
+class HistoryResumeAnalysis:
+    """Summary of prior execution history matched against the currently loaded rows."""
+
+    done_rows: tuple[int, ...] = ()
+    changed_done_rows: tuple[int, ...] = ()
+    unresolved_rows: tuple[int, ...] = ()
+    latest_finished_at: str = ""
+    read_errors: tuple[str, ...] = ()
+    done_timestamps: tuple[tuple[int, str], ...] = ()
+
+
 class ResultsManager:
     """Manages appending and reading the persistent results CSV."""
 
-    def __init__(self, macro_name: str, data_filepath: str, results_dir: str = "results") -> None:
+    def __init__(
+        self,
+        macro_name: str,
+        data_filepath: str,
+        results_dir: str = "results",
+        *,
+        create_dir: bool = True,
+    ) -> None:
         self.macro_name = macro_name
         self.data_filepath = data_filepath
         self.results_dir = results_dir
-        os.makedirs(self.results_dir, exist_ok=True)
+        if create_dir:
+            os.makedirs(self.results_dir, exist_ok=True)
 
         data_stem = (
             os.path.splitext(os.path.basename(data_filepath))[0] if data_filepath else "standalone"
@@ -146,8 +166,8 @@ class ResultsManager:
             if os.path.exists(path):
                 try:
                     self._load_statuses(path, statuses)
-                except PermissionError as e:
-                    print(f"Warning: Results file is locked; reading other available results: {e}")
+                except (OSError, csv.Error) as e:
+                    print(f"Warning: Results file is unreadable; reading other available results: {e}")
         for record in self.pending_records:
             rec = copy.deepcopy(record)
             if rec.status == "Running":
@@ -156,36 +176,74 @@ class ResultsManager:
         return statuses
 
     @staticmethod
-    def _load_statuses(path: str, statuses: dict[int, RowResultRecord]) -> None:
+    def _load_statuses(
+        path: str,
+        statuses: dict[int, RowResultRecord],
+        errors: list[str] | None = None,
+    ) -> None:
+        required_cols = {"row_number", "row_hash", "status"}
         with open(path, encoding="utf-8-sig", errors="replace") as f:
             reader = csv.DictReader(f)
-            for r in reader:
-                try:
-                    row_num = int(r["row_number"])
-                    status = r["status"]
-                    # If process crashed while running, treat as Interrupted
-                    if status == "Running":
-                        status = "Interrupted"
-
-                    rec = RowResultRecord(
-                        run_id=r.get("run_id", ""),
-                        row_number=row_num,
-                        row_hash=r.get("row_hash", ""),
-                        status=status,
-                        failed_step_id=r.get("failed_step_id", ""),
-                        failed_step_label=r.get("failed_step_label", ""),
-                        reason=r.get("reason", ""),
-                        screenshot=r.get("screenshot", ""),
-                        started_at=r.get("started_at", ""),
-                        finished_at=r.get("finished_at", ""),
-                        duration_sec=r.get("duration_sec", ""),
-                        macro_name=r.get("macro_name", ""),
-                        macro_version_hash=r.get("macro_version_hash", ""),
-                        speed=r.get("speed", "Normal"),
+            fieldnames = set(reader.fieldnames or ())
+            if not required_cols.issubset(fieldnames):
+                if errors is not None:
+                    errors.append(
+                        f"{os.path.basename(path)}: missing required columns "
+                        f"({', '.join(sorted(required_cols - fieldnames))})"
                     )
-                    statuses[row_num] = rec
-                except (ValueError, KeyError):
+                return
+            for line_no, r in enumerate(reader, start=2):
+                if not any(
+                    v is not None and str(v).strip() != ""
+                    for k, v in r.items()
+                    if k is not None
+                ):
                     continue
+                if None in r:
+                    if errors is not None:
+                        errors.append(
+                            f"{os.path.basename(path)} line {line_no}: unexpected extra columns"
+                        )
+                    continue
+                raw_row = r.get("row_number")
+                raw_status = r.get("status")
+                if raw_row is None or raw_status is None or not str(raw_status).strip():
+                    if errors is not None:
+                        errors.append(
+                            f"{os.path.basename(path)} line {line_no}: missing row_number or status"
+                        )
+                    continue
+                try:
+                    row_num = int(raw_row)
+                except (ValueError, TypeError):
+                    if errors is not None:
+                        errors.append(
+                            f"{os.path.basename(path)} line {line_no}: invalid row_number {raw_row!r}"
+                        )
+                    continue
+
+                status = str(raw_status).strip()
+                # If process crashed while running, treat as Interrupted
+                if status == "Running":
+                    status = "Interrupted"
+
+                rec = RowResultRecord(
+                    run_id=str(r.get("run_id") or ""),
+                    row_number=row_num,
+                    row_hash=str(r.get("row_hash") or ""),
+                    status=status,
+                    failed_step_id=str(r.get("failed_step_id") or ""),
+                    failed_step_label=str(r.get("failed_step_label") or ""),
+                    reason=str(r.get("reason") or ""),
+                    screenshot=str(r.get("screenshot") or ""),
+                    started_at=str(r.get("started_at") or ""),
+                    finished_at=str(r.get("finished_at") or ""),
+                    duration_sec=str(r.get("duration_sec") or ""),
+                    macro_name=str(r.get("macro_name") or ""),
+                    macro_version_hash=str(r.get("macro_version_hash") or ""),
+                    speed=str(r.get("speed") or "Normal"),
+                )
+                statuses[row_num] = rec
 
     def get_resume_suggestion(
         self,
@@ -215,3 +273,61 @@ class ResultsManager:
                 break
 
         return first_pending_row, warnings
+
+    def analyze_resume_candidates(
+        self,
+        source_row_numbers: Sequence[int],
+        source_rows: Sequence[Mapping[str, Any]],
+    ) -> HistoryResumeAnalysis:
+        """Inspect persisted results for rows eligible to be restored as Done.
+
+        Only rows whose row number AND row_hash match a latest 'Done' record are
+        returned in ``done_rows``. Read and parse errors are surfaced instead of swallowed.
+        """
+        statuses: dict[int, RowResultRecord] = {}
+        read_errors: list[str] = []
+        for path in (self.csv_path, self.pending_csv_path):
+            if os.path.exists(path):
+                try:
+                    self._load_statuses(path, statuses, errors=read_errors)
+                except (OSError, csv.Error) as exc:
+                    read_errors.append(f"{os.path.basename(path)}: {exc}")
+        for record in self.pending_records:
+            rec = copy.deepcopy(record)
+            if rec.status == "Running":
+                rec.status = "Interrupted"
+            statuses[rec.row_number] = rec
+
+        done_rows: list[int] = []
+        done_timestamps: list[tuple[int, str]] = []
+        changed_done_rows: list[int] = []
+        unresolved_rows: list[int] = []
+        latest_ts = ""
+
+        for idx, row_num in enumerate(source_row_numbers):
+            if idx >= len(source_rows):
+                break
+            rec = statuses.get(row_num)
+            if rec is None:
+                continue
+            if rec.status == "Done":
+                current_hash = compute_row_hash(source_rows[idx])
+                if rec.row_hash and rec.row_hash == current_hash:
+                    done_rows.append(row_num)
+                    ts = rec.finished_at or rec.started_at
+                    done_timestamps.append((row_num, ts))
+                    if ts and ts > latest_ts:
+                        latest_ts = ts
+                else:
+                    changed_done_rows.append(row_num)
+            elif rec.status in ("Failed", "Interrupted"):
+                unresolved_rows.append(row_num)
+
+        return HistoryResumeAnalysis(
+            done_rows=tuple(done_rows),
+            changed_done_rows=tuple(changed_done_rows),
+            unresolved_rows=tuple(unresolved_rows),
+            latest_finished_at=latest_ts,
+            read_errors=tuple(read_errors),
+            done_timestamps=tuple(done_timestamps),
+        )

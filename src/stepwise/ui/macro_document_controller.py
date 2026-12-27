@@ -53,6 +53,31 @@ class MacroDocumentController:
 
     def __init__(self, window: MainWindow) -> None:
         self._win = window
+        # Per-(macro_id, data_path, load_epoch) cache of manual/live row statuses so
+        # switching Macro A -> B -> A preserves A's Skipped/Done markings without leaking into B.
+        self._macro_row_states: dict[
+            tuple[str, str, int],
+            tuple[
+                dict[int, str],
+                dict[int, dict[str, str]],
+                dict[int, str],
+            ],
+        ] = {}
+
+    def _row_state_cache_key(
+        self, macro_path: str | None, macro_name: str
+    ) -> tuple[str, str, int] | None:
+        w = self._win
+        if not w._data_filepath or not w._data_rows:
+            return None
+        macro_id = (
+            os.path.normcase(os.path.abspath(macro_path))
+            if macro_path
+            else f"unsaved:{macro_name}"
+        )
+        data_key = os.path.normcase(os.path.abspath(w._data_filepath))
+        epoch = int(getattr(w.data_panel, "data_load_epoch", 0))
+        return (macro_id, data_key, epoch)
 
     # --- Undo / Redo -----------------------------------------------------------
 
@@ -565,9 +590,33 @@ class MacroDocumentController:
         w._prop_undo_timer.stop()
         w._undo_stack.clear()
         w.prop_panel.set_action(None)
+        prev_macro_name = w._current_macro.name if w._current_macro else ""
+        if not same_target and w._data_rows:
+            prev_cache_key = self._row_state_cache_key(previous_path, prev_macro_name)
+            if prev_cache_key is not None:
+                self._macro_row_states[prev_cache_key] = (
+                    w.data_panel.get_row_statuses(),
+                    w.data_panel.get_row_details(),
+                    dict(w._row_status_overrides),
+                )
+
         w._current_macro = macro
         w._current_macro_path = swm_path
         w._loaded_file_fingerprint = fingerprint
+        if not same_target:
+            next_cache_key = self._row_state_cache_key(swm_path, macro.name)
+            saved_state = self._macro_row_states.pop(next_cache_key, None) if next_cache_key else None
+            if saved_state is not None:
+                saved_statuses, saved_details, saved_overrides = saved_state
+                w._row_status_overrides = dict(saved_overrides)
+                if hasattr(w.data_panel, "restore_row_states"):
+                    w.data_panel.restore_row_states(saved_statuses, saved_details)
+            else:
+                w._row_status_overrides.clear()
+                if w._data_rows and hasattr(w.data_panel, "reset_all_statuses"):
+                    w.data_panel.reset_all_statuses()
+        if hasattr(w, "_exec_coord") and hasattr(w._exec_coord, "reset_history_prompt_state"):
+            w._exec_coord.reset_history_prompt_state()
         w.action_tree.load_macro(macro)
         w.action_tree.set_data_row_count(len(w._data_rows))
         w._update_status_bar_screen_info()

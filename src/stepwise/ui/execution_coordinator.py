@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from typing import TYPE_CHECKING, Any
 
 from stepwise.engine.errors import StepFailure
 from stepwise.engine.preflight import run_preflight_checks
+from stepwise.engine.results import ResultsManager
 from stepwise.engine.runner import ExecutionCallbacks, RunSummary
 from stepwise.engine.timing import ExecutionController, SpeedMode
 from stepwise.services.input_win import VK_MAP
@@ -30,6 +32,281 @@ class ExecutionCoordinator:
 
     def __init__(self, window: MainWindow) -> None:
         self._win = window
+        self._history_prompt_answered_key: tuple[str, str, int] | None = None
+
+    def reset_history_prompt_state(self) -> None:
+        """Clear cached history-prompt decision (e.g. when switching macros)."""
+        self._history_prompt_answered_key = None
+
+    @staticmethod
+    def _format_history_timestamp(raw_ts: str) -> str:
+        if not raw_ts:
+            return ""
+        cleaned = raw_ts.replace("T", " ").split(".")[0]
+        return cleaned[:16] if len(cleaned) >= 16 else cleaned
+
+    def _current_history_key(self) -> tuple[str, str, int] | None:
+        w = self._win
+        if not w._data_filepath or not w._data_rows:
+            return None
+        epoch = getattr(w.data_panel, "data_load_epoch", 0)
+        return (
+            w._current_macro.name,
+            os.path.normcase(os.path.abspath(w._data_filepath)),
+            int(epoch),
+        )
+
+    def _confirm_single_row_not_done(self, row_num: int, row_data: dict[str, Any]) -> bool:
+        """Warn with default=No before re-running a single row that is already Done."""
+        import stepwise.ui.main_window as mw_mod
+
+        w = self._win
+        current_statuses = w.data_panel.get_row_statuses()
+        is_done = normalize_status_code(current_statuses.get(row_num, "Pending")) == "Done"
+        changed_only = False
+
+        if not is_done and w._data_filepath and row_num not in w._row_status_overrides:
+            results_dir = str(
+                w._user_settings.get("results_dir") or mw_mod.default_results_directory()
+            )
+            res_mgr = ResultsManager(
+                w._current_macro.name,
+                w._data_filepath,
+                results_dir=results_dir,
+                create_dir=False,
+            )
+            analysis = res_mgr.analyze_resume_candidates([row_num], [row_data])
+            if analysis.read_errors:
+                ans = mw_mod.QMessageBox.question(
+                    w,
+                    Strings.RESUME_HISTORY_READ_ERR_TITLE,
+                    Strings.RESUME_HISTORY_READ_ERR_MSG.format(error=analysis.read_errors[0]),
+                    mw_mod.QMessageBox.StandardButton.Yes
+                    | mw_mod.QMessageBox.StandardButton.No,
+                    mw_mod.QMessageBox.StandardButton.No,
+                )
+                if ans != mw_mod.QMessageBox.StandardButton.Yes:
+                    return False
+            if row_num in analysis.done_rows:
+                is_done = True
+            elif row_num in analysis.changed_done_rows:
+                changed_only = True
+
+        if is_done:
+            ans = mw_mod.QMessageBox.question(
+                w,
+                Strings.SINGLE_ROW_DONE_TITLE,
+                Strings.SINGLE_ROW_DONE_MSG.format(row=row_num),
+                mw_mod.QMessageBox.StandardButton.Yes | mw_mod.QMessageBox.StandardButton.No,
+                mw_mod.QMessageBox.StandardButton.No,
+            )
+            return ans == mw_mod.QMessageBox.StandardButton.Yes
+        if changed_only:
+            ans = mw_mod.QMessageBox.question(
+                w,
+                Strings.RESUME_HISTORY_CHANGED_ONLY_TITLE,
+                Strings.RESUME_HISTORY_CHANGED_ONLY_MSG.format(count=1),
+                mw_mod.QMessageBox.StandardButton.Yes | mw_mod.QMessageBox.StandardButton.No,
+                mw_mod.QMessageBox.StandardButton.No,
+            )
+            return ans == mw_mod.QMessageBox.StandardButton.Yes
+        return True
+
+    def confirm_restore_completed_rows(self) -> str:
+        """Check persisted results before preflight/scheduler and ask to exclude Done rows.
+
+        Returns one of: ``'proceed'``, ``'restored'``, ``'fresh'``, or ``'cancel'``.
+        ``'fresh'`` is NOT cached until the user actually confirms execution/scheduling.
+        """
+        import stepwise.ui.main_window as mw_mod
+
+        w = self._win
+        if not w._data_filepath or not w._data_rows:
+            return "proceed"
+        key = self._current_history_key()
+        if key is not None and self._history_prompt_answered_key == key:
+            return "proceed"
+
+        results_dir = str(
+            w._user_settings.get("results_dir") or mw_mod.default_results_directory()
+        )
+        res_mgr = ResultsManager(
+            w._current_macro.name,
+            w._data_filepath,
+            results_dir=results_dir,
+            create_dir=False,
+        )
+        analysis = res_mgr.analyze_resume_candidates(w._data_row_nums, w._data_rows)
+
+        if analysis.read_errors:
+            ans = mw_mod.QMessageBox.question(
+                w,
+                Strings.RESUME_HISTORY_READ_ERR_TITLE,
+                Strings.RESUME_HISTORY_READ_ERR_MSG.format(error=analysis.read_errors[0]),
+                mw_mod.QMessageBox.StandardButton.Yes | mw_mod.QMessageBox.StandardButton.No,
+                mw_mod.QMessageBox.StandardButton.No,
+            )
+            if ans != mw_mod.QMessageBox.StandardButton.Yes:
+                return "cancel"
+
+        current_statuses = w.data_panel.get_row_statuses()
+        restorable_done = [
+            r_num
+            for r_num in analysis.done_rows
+            if normalize_status_code(current_statuses.get(r_num, "Pending")) != "Done"
+            and r_num not in w._row_status_overrides
+        ]
+        changed_done_pending = [
+            r_num
+            for r_num in analysis.changed_done_rows
+            if normalize_status_code(current_statuses.get(r_num, "Pending")) != "Done"
+            and r_num not in w._row_status_overrides
+        ]
+        if not restorable_done:
+            if changed_done_pending:
+                ans = mw_mod.QMessageBox.question(
+                    w,
+                    Strings.RESUME_HISTORY_CHANGED_ONLY_TITLE,
+                    Strings.RESUME_HISTORY_CHANGED_ONLY_MSG.format(
+                        count=len(changed_done_pending)
+                    ),
+                    mw_mod.QMessageBox.StandardButton.Yes
+                    | mw_mod.QMessageBox.StandardButton.No,
+                    mw_mod.QMessageBox.StandardButton.No,
+                )
+                if ans != mw_mod.QMessageBox.StandardButton.Yes:
+                    return "cancel"
+            return "proceed"
+
+        ts_label = self._format_history_timestamp(analysis.latest_finished_at)
+        if ts_label:
+            lines = [
+                Strings.RESUME_HISTORY_MSG.format(
+                    count=len(restorable_done),
+                    last_run=ts_label,
+                )
+            ]
+        else:
+            lines = [Strings.RESUME_HISTORY_MSG_NO_TS.format(count=len(restorable_done))]
+        if analysis.changed_done_rows:
+            lines.append(
+                Strings.RESUME_HISTORY_CHANGED_NOTE.format(count=len(analysis.changed_done_rows))
+            )
+        if analysis.unresolved_rows:
+            lines.append(
+                Strings.RESUME_HISTORY_UNRESOLVED_NOTE.format(count=len(analysis.unresolved_rows))
+            )
+
+        box = mw_mod.QMessageBox(w)
+        box.setIcon(mw_mod.QMessageBox.Icon.Question)
+        box.setWindowTitle(Strings.RESUME_HISTORY_TITLE)
+        box.setText("\n".join(lines))
+        btn_restore = box.addButton(
+            Strings.RESUME_HISTORY_BTN_EXCLUDE, mw_mod.QMessageBox.ButtonRole.AcceptRole
+        )
+        btn_fresh = box.addButton(
+            Strings.RESUME_HISTORY_BTN_FRESH, mw_mod.QMessageBox.ButtonRole.DestructiveRole
+        )
+        btn_cancel = box.addButton(Strings.CANCEL, mw_mod.QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(btn_restore)
+        box.setEscapeButton(btn_cancel)
+        box.exec()
+
+        clicked = box.clickedButton()
+        if clicked is btn_restore:
+            row_ts_map = {
+                r_num: self._format_history_timestamp(ts)
+                for r_num, ts in analysis.done_timestamps
+                if ts
+            }
+            w.data_panel.restore_done_rows(restorable_done, row_timestamps=row_ts_map)
+            self._history_prompt_answered_key = key
+            return "restored"
+        if clicked is btn_fresh:
+            return "fresh"
+        return "cancel"
+
+    def _non_done_row_view(self) -> tuple[set[int], dict[int, str]]:
+        """Return (excluded_rows, row_statuses) with Done cleared while preserving Skipped/etc."""
+        raw_statuses = self._win.data_panel.get_row_statuses()
+        filtered_statuses = {
+            r_num: status
+            for r_num, status in raw_statuses.items()
+            if normalize_status_code(status) != "Done"
+        }
+        excluded = {
+            r_num
+            for r_num, status in filtered_statuses.items()
+            if normalize_status_code(status) == "Skipped"
+        }
+        return excluded, filtered_statuses
+
+    def _is_full_range_run(self, opts: dict[str, Any]) -> bool:
+        w = self._win
+        total = len(w._data_rows)
+        if total == 0:
+            return True
+        if opts.get("run_1_row") or "custom_rows" in opts or "custom_row_nums" in opts:
+            return False
+        start = int(opts.get("start_row", 1) or 1)
+        end = opts.get("end_row_index")
+        return start <= 1 and (end is None or int(end) >= total)
+
+    def _selected_range_row_numbers(
+        self, opts: dict[str, Any], *, only_done: bool = False
+    ) -> list[int]:
+        w = self._win
+        if "custom_row_nums" in opts:
+            nums = list(opts["custom_row_nums"])
+            return nums[:1] if opts.get("run_1_row") else nums
+        total = len(w._data_row_nums)
+        if total == 0:
+            return []
+        raw_start = max(0, int(opts.get("start_row", 1) or 1) - 1)
+        if opts.get("end_row_index") is not None:
+            raw_end = min(total, int(opts["end_row_index"]))
+        else:
+            raw_end = total
+        candidates = list(w._data_row_nums[raw_start:raw_end])
+        if opts.get("run_1_row"):
+            if only_done:
+                statuses = w.data_panel.get_row_statuses()
+                for r_num in candidates:
+                    if normalize_status_code(statuses.get(r_num, "Pending")) != "Skipped":
+                        return [r_num]
+                return []
+            return candidates[:1]
+        return candidates
+
+    def _apply_reset_statuses(self, opts: dict[str, Any]) -> None:
+        """Apply reset_statuses scoped to the run's target range; lock history key only on full run."""
+        w = self._win
+        do_reset = bool(opts.pop("reset_statuses", False))
+        only_done = bool(opts.pop("reset_only_done", False))
+        if not do_reset:
+            return
+        if self._is_full_range_run(opts):
+            if only_done:
+                w.data_panel.reset_row_statuses(only_done=True)
+                w._row_status_overrides = {
+                    k: v
+                    for k, v in w._row_status_overrides.items()
+                    if normalize_status_code(v) != "Done"
+                }
+            else:
+                w.data_panel.reset_all_statuses()
+                w._row_status_overrides.clear()
+            self._history_prompt_answered_key = self._current_history_key()
+        else:
+            target_nums = self._selected_range_row_numbers(opts, only_done=only_done)
+            w.data_panel.reset_row_statuses(row_numbers=target_nums, only_done=only_done)
+            for r_num in target_nums:
+                if (
+                    not only_done
+                    or normalize_status_code(w._row_status_overrides.get(r_num, "")) == "Done"
+                ):
+                    w._row_status_overrides.pop(r_num, None)
+            self._history_prompt_answered_key = None
 
     # --- Scheduling & Single-Row Execution Triggers ---------------------------
 
@@ -40,6 +317,14 @@ class ExecutionCoordinator:
         if w._is_running:
             return
         w._cancel_step_test()
+        decision = self.confirm_restore_completed_rows()
+        if decision == "cancel":
+            return
+        if decision == "fresh":
+            sched_excluded, sched_statuses = self._non_done_row_view()
+        else:
+            sched_excluded = w.data_panel.get_excluded_row_numbers()
+            sched_statuses = w.data_panel.get_row_statuses()
         dlg = mw_mod.SchedulerDialog(
             macro=w._current_macro,
             rows_data=w._data_rows,
@@ -53,17 +338,23 @@ class ExecutionCoordinator:
             jiggler_interval=safe_jiggler_interval(
                 w._user_settings.get("anti_lock_jiggler_interval_sec"), default=45.0
             ),
-            excluded_row_numbers=w.data_panel.get_excluded_row_numbers(),
-            row_statuses=w.data_panel.get_row_statuses(),
+            excluded_row_numbers=sched_excluded,
+            row_statuses=sched_statuses,
             parent=w,
         )
         if dlg.exec() == mw_mod.SchedulerDialog.Accepted and dlg.confirmed_opts:
+            if decision == "fresh":
+                dlg.confirmed_opts = dict(dlg.confirmed_opts)
+                if not dlg.confirmed_opts.get("reset_statuses"):
+                    dlg.confirmed_opts["reset_statuses"] = True
+                    dlg.confirmed_opts["reset_only_done"] = True
             w._start_execution(dlg.confirmed_opts)
 
     def on_row_status_override(self, row_num: int, new_status: str) -> None:
         w = self._win
         if row_num == -1:
             w._row_status_overrides.clear()
+            self._history_prompt_answered_key = self._current_history_key()
             w.status_bar.showMessage(Strings.RESET_ALL_STATUSES, 3000)
             return
         w._row_status_overrides[row_num] = new_status
@@ -97,6 +388,8 @@ class ExecutionCoordinator:
             "countdown_seconds": countdown,
         }
         if 0 <= row_idx < len(w._data_rows):
+            if not self._confirm_single_row_not_done(row_num, w._data_rows[row_idx]):
+                return
             opts["custom_rows"] = [w._data_rows[row_idx]]
             opts["custom_row_nums"] = [row_num]
         w._start_execution(opts)
@@ -166,6 +459,8 @@ class ExecutionCoordinator:
             "countdown_seconds": float(w._user_settings.get("countdown_seconds", 3) or 0),
         }
         if rows and row_nums:
+            if not self._confirm_single_row_not_done(row_nums[0], rows[0]):
+                return
             opts["custom_rows"] = rows
             opts["custom_row_nums"] = row_nums
         w._start_execution(opts)
@@ -194,7 +489,14 @@ class ExecutionCoordinator:
         import stepwise.ui.main_window as mw_mod
 
         w = self._win
-        excluded_rows = w.data_panel.get_excluded_row_numbers()
+        decision = self.confirm_restore_completed_rows()
+        if decision == "cancel":
+            return
+        if decision == "fresh":
+            excluded_rows, row_statuses = self._non_done_row_view()
+        else:
+            excluded_rows = w.data_panel.get_excluded_row_numbers()
+            row_statuses = w.data_panel.get_row_statuses()
         dlg = mw_mod.PreflightDialog(
             macro=w._current_macro,
             rows_data=w._data_rows,
@@ -208,7 +510,7 @@ class ExecutionCoordinator:
             countdown_seconds=w._user_settings.get("countdown_seconds", 3),
             excluded_row_numbers=excluded_rows,
             excluded_count=len(excluded_rows),
-            row_statuses=w.data_panel.get_row_statuses(),
+            row_statuses=row_statuses,
             parent=w,
         )
         if dlg.exec() != mw_mod.PreflightDialog.Accepted:
@@ -233,8 +535,11 @@ class ExecutionCoordinator:
             }
         w._is_running = False
         w._execution_phase = "idle"
-        if opts.get("reset_statuses"):
-            w.data_panel.reset_all_statuses()
+        opts = dict(opts)
+        if decision == "fresh" and not opts.get("reset_statuses"):
+            opts["reset_statuses"] = True
+            opts["reset_only_done"] = True
+        self._apply_reset_statuses(opts)
         w._start_execution(opts)
 
     def show_info_dialog(self, title: str, text: str) -> None:
@@ -250,8 +555,7 @@ class ExecutionCoordinator:
             return
         w._cancel_step_test()
         opts = dict(opts)
-        if opts.pop("reset_statuses", False):
-            w.data_panel.reset_all_statuses()
+        self._apply_reset_statuses(opts)
         w._is_running = True
         w._execution_phase = "starting"
         w.data_panel.set_running(True)
@@ -315,7 +619,16 @@ class ExecutionCoordinator:
                             mw_mod.QMessageBox.StandardButton.Yes,
                         )
                         if reply == mw_mod.QMessageBox.StandardButton.Yes:
-                            w.data_panel.reset_all_statuses()
+                            reset_targets = sliced_nums[:1] if opts.get("run_1_row") else sliced_nums
+                            w.data_panel.reset_row_statuses(
+                                row_numbers=reset_targets, only_done=True
+                            )
+                            for r_num in reset_targets:
+                                w._row_status_overrides.pop(r_num, None)
+                            if self._is_full_range_run(opts):
+                                self._history_prompt_answered_key = self._current_history_key()
+                            else:
+                                self._history_prompt_answered_key = None
                             w._start_execution(opts)
                             return
 

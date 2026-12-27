@@ -338,6 +338,40 @@ class Strings:
     SCHEDULER_CONTINUE_NEXT = "Stop immediately (Fail-Fast)"
     SCHEDULER_LOCK_AFTER = "Lock Windows screen (LockWorkStation) after scheduled completion"
     SCHEDULER_RESET_STATUSES = "Reset completed rows back to Pending before execution"
+    SCHEDULER_RESET_REEXEC_WARN = "{count} completed/excluded row(s) will be reset and re-executed."
+    SCHEDULER_RESET_REEXEC_DETAIL = (
+        "Uncheck the reset option if you want to skip already completed rows."
+    )
+    RESUME_HISTORY_TITLE = "Previous Completed Rows Found"
+    RESUME_HISTORY_MSG = (
+        "{count} previously completed (Done) row(s) match this data file "
+        "(last completed: {last_run}).\nExclude them and continue remaining rows?"
+    )
+    RESUME_HISTORY_MSG_NO_TS = (
+        "{count} previously completed (Done) row(s) match this data file.\n"
+        "Exclude them and continue remaining rows?"
+    )
+    RESUME_HISTORY_CHANGED_NOTE = "• {count} row(s) changed since last run and will run again."
+    RESUME_HISTORY_UNRESOLVED_NOTE = (
+        "• {count} previously Failed/Interrupted row(s) are NOT excluded automatically."
+    )
+    RESUME_HISTORY_BTN_EXCLUDE = "Exclude Completed & Continue"
+    RESUME_HISTORY_BTN_FRESH = "Run From Scratch"
+    RESUME_HISTORY_READ_ERR_TITLE = "Could Not Read Previous Run History"
+    RESUME_HISTORY_READ_ERR_MSG = (
+        "Failed to read the previous results file, so completed rows could not be checked:\n"
+        "{error}\n\nContinue anyway?"
+    )
+    RESUME_HISTORY_CHANGED_ONLY_TITLE = "Previously Completed Data Changed"
+    RESUME_HISTORY_CHANGED_ONLY_MSG = (
+        "{count} previously completed (Done) row(s) now have different values in this file, "
+        "so they will all run again.\nContinue?"
+    )
+    SINGLE_ROW_DONE_TITLE = "Row Already Completed"
+    SINGLE_ROW_DONE_MSG = (
+        "Row {row} is already marked Done (completed).\n"
+        "Run this row again anyway?"
+    )
     SCHEDULER_ANTI_LOCK_JIGGLER = "Hold Anti-Lock Jiggler while armed (prevents sleep & lock)"
     SCHEDULER_ANTI_LOCK_JIGGLER_TIP = "Sends an unassigned virtual key pulse every {seconds}s while waiting for scheduled launch to prevent Corporate GPO inactivity lock."
     SETTINGS_JIGGLER_GROUP = "Screen Lock Prevention (Anti-Lock Jiggler)"
@@ -1371,6 +1405,36 @@ _KO_STRINGS: dict[str, str] = {
     "SCHEDULER_CONTINUE_NEXT": "즉시 중단 (Fail-Fast)",
     "SCHEDULER_LOCK_AFTER": "예약 실행 정상 완료 후 Windows 화면 잠금(LockWorkStation)",
     "SCHEDULER_RESET_STATUSES": "실행 전 완료(Done)된 행을 '대기(Pending)'로 자동 초기화",
+    "SCHEDULER_RESET_REEXEC_WARN": "완료/제외된 {count}행이 초기화되어 다시 입력됩니다.",
+    "SCHEDULER_RESET_REEXEC_DETAIL": "이미 완료한 행을 건너뛰려면 초기화 옵션을 해제하세요.",
+    "RESUME_HISTORY_TITLE": "이전 완료 이력 확인",
+    "RESUME_HISTORY_MSG": (
+        "이전 실행 이력에서 내용이 일치하는 완료(Done) {count}행이 확인되었습니다 "
+        "(마지막 완료: {last_run}).\n완료된 행을 제외하고 이어서 실행할까요?"
+    ),
+    "RESUME_HISTORY_MSG_NO_TS": (
+        "이전 실행 이력에서 내용이 일치하는 완료(Done) {count}행이 확인되었습니다.\n"
+        "완료된 행을 제외하고 이어서 실행할까요?"
+    ),
+    "RESUME_HISTORY_CHANGED_NOTE": "• 값이 바뀐 {count}행은 다시 실행됩니다.",
+    "RESUME_HISTORY_UNRESOLVED_NOTE": "• 이전 실패/중단 {count}행은 자동 제외되지 않습니다.",
+    "RESUME_HISTORY_BTN_EXCLUDE": "제외하고 이어하기",
+    "RESUME_HISTORY_BTN_FRESH": "처음부터 실행",
+    "RESUME_HISTORY_READ_ERR_TITLE": "이전 실행 이력 읽기 실패",
+    "RESUME_HISTORY_READ_ERR_MSG": (
+        "이전 결과 파일을 읽지 못해 완료 행 중복 여부를 확인할 수 없습니다:\n"
+        "{error}\n\n그래도 계속할까요?"
+    ),
+    "RESUME_HISTORY_CHANGED_ONLY_TITLE": "이전 완료 행 값 변경됨",
+    "RESUME_HISTORY_CHANGED_ONLY_MSG": (
+        "이전 완료(Done) 이력이 있는 {count}행의 값이 현재 파일과 달라 모두 다시 입력됩니다.\n"
+        "계속 진행할까요?"
+    ),
+    "SINGLE_ROW_DONE_TITLE": "이미 완료된 행",
+    "SINGLE_ROW_DONE_MSG": (
+        "{row}행은 이미 완료(Done) 처리된 행입니다.\n"
+        "이 행을 다시 실행할까요?"
+    ),
     "SCHEDULER_ANTI_LOCK_JIGGLER": "예약 대기 중 화면 잠금 방지 (Anti-Lock Jiggler)",
     "SCHEDULER_ANTI_LOCK_JIGGLER_TIP": "예약 시각까지 대기하는 동안 {seconds}초마다 보이지 않는 무영향 신호를 전송하여 사내 보안 잠금으로 화면이 꺼지는 것을 방지합니다.",
     "SETTINGS_JIGGLER_GROUP": "화면 자동 잠금 방지 (Anti-Lock Jiggler)",

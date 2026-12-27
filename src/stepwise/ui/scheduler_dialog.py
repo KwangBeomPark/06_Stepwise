@@ -165,7 +165,7 @@ class SchedulerDialog(QDialog):
         cfg_form.addRow(Strings.SCHEDULER_ON_FAIL, self.cmb_on_fail)
 
         self.chk_reset_before_run = QCheckBox(Strings.SCHEDULER_RESET_STATUSES)
-        self.chk_reset_before_run.setChecked(True)
+        self.chk_reset_before_run.setChecked(False)
         self.chk_reset_before_run.toggled.connect(self._refresh_diagnostics)
         cfg_form.addRow("", self.chk_reset_before_run)
 
@@ -266,13 +266,24 @@ class SchedulerDialog(QDialog):
                 if self.row_numbers
                 else list(range(start, total_rows + 1))
             )
-            all_excluded = bool(raw_nums) and all(n in self._excluded_row_numbers for n in raw_nums)
+            excluded_in_range = [n for n in raw_nums if n in self._excluded_row_numbers]
+            all_excluded = bool(raw_nums) and len(excluded_in_range) == len(raw_nums)
             if all_excluded and not self.chk_reset_before_run.isChecked():
                 diag.append(
                     ScheduleDiagItem(
                         level="error",
                         title=Strings.ISSUE_ALL_ROWS_EXCLUDED,
                         detail=Strings.ISSUE_ALL_ROWS_EXCLUDED_DETAILS,
+                    )
+                )
+            elif self.chk_reset_before_run.isChecked() and excluded_in_range:
+                diag.append(
+                    ScheduleDiagItem(
+                        level="warn",
+                        title=Strings.SCHEDULER_RESET_REEXEC_WARN.format(
+                            count=len(excluded_in_range)
+                        ),
+                        detail=Strings.SCHEDULER_RESET_REEXEC_DETAIL,
                     )
                 )
 
