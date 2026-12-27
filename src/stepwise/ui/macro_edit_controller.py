@@ -394,6 +394,25 @@ class MacroEditController:
         elif len(acts) == 1:
             w._on_request_delete_action(acts[0])
 
+    def on_request_toggle_enabled(self, actions: list[ActionItem]) -> None:
+        w = self._win
+        if w._is_running or not actions:
+            return
+        w._record_undo_state()
+        target_enabled = not all(act.enabled for act in actions)
+        toggled_ids = {act.id for act in actions}
+        for act in actions:
+            act.enabled = target_enabled
+        w.action_tree.rebuild_tree()
+        active_prop = w.prop_panel._current_action
+        if active_prop is not None and active_prop.id in toggled_ids:
+            w.prop_panel.set_action(active_prop)
+        w._sync_property_undo_baseline()
+        w._update_window_title()
+        w.status_bar.showMessage(
+            Strings.STATUS_TOGGLED_ENABLED.format(count=len(actions)), 3000
+        )
+
     def insert_variable_into_current_action(self, col_name: str) -> None:
         w = self._win
         act = w.prop_panel._current_action

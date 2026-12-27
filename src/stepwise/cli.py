@@ -103,7 +103,18 @@ def main() -> None:
                 print(f"Error: Data file not found: {args.data}")
                 sys.exit(1)
             data_filepath = os.path.abspath(args.data)
-            _, rows_data, row_numbers = read_data_file(data_filepath)
+            ds = macro_obj.data_source
+            ext_type = "csv" if data_filepath.lower().endswith(".csv") else "xlsx"
+            ds_matches = bool(
+                ds is not None and (not ds.type or ds.type.lower() == ext_type)
+            )
+            _, rows_data, row_numbers = read_data_file(
+                data_filepath,
+                sheet=ds.sheet if (ds_matches and ext_type == "xlsx") else None,
+                header_row=int(ds.header_row) if (ds_matches and ds.header_row) else 1,
+                encoding=ds.encoding if (ds_matches and ext_type == "csv") else None,
+                delimiter=ds.delimiter if (ds_matches and ext_type == "csv") else None,
+            )
             print(f"Loaded {len(rows_data)} rows from {args.data}")
 
         controller = ExecutionController()

@@ -6,6 +6,7 @@ import errno
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -79,6 +80,8 @@ class MacroDocumentController:
         w._undo_stack.push(w._current_macro.to_dict())
 
     def restore_macro_from_snapshot(self, snapshot: dict[str, Any]) -> None:
+        import copy
+
         w = self._win
         if hasattr(w, "overlay"):
             try:
@@ -88,7 +91,12 @@ class MacroDocumentController:
         w._prop_undo_timer.stop()
         prev_selected = w.action_tree._get_selected_action()
         prev_id = prev_selected.id if prev_selected else None
+        live_data_source = (
+            copy.deepcopy(w._current_macro.data_source) if w._data_filepath else None
+        )
         w._current_macro = Macro.from_dict(snapshot)
+        if live_data_source is not None:
+            w._current_macro.data_source = live_data_source
         # Reset baseline BEFORE tree rebuild so action_selected -> flush cannot clobber redo.
         w._prop_edit_baseline = w._current_macro.to_dict()
         w.prop_panel.set_action(None)
@@ -547,6 +555,7 @@ class MacroDocumentController:
         previous_temp = w._package_temp
         w._package_temp = package_temp if extract_dir == package_temp.name else None
         w._package_dir = extract_dir
+        w.prop_panel.set_package_dir(w._package_dir)
         if w._package_temp is None:
             package_temp.cleanup()
         if previous_temp:
@@ -565,25 +574,28 @@ class MacroDocumentController:
         w._cancel_step_test()
         w._mark_saved()
         w._prop_edit_baseline = w._current_macro.to_dict()
+        reconnect_opts: dict[str, object] | None = None
+        if macro.data_source is not None:
+            reconnect_opts = {
+                "type": macro.data_source.type,
+                "sheet": macro.data_source.sheet,
+                "header_row": macro.data_source.header_row,
+                "encoding": macro.data_source.encoding,
+                "delimiter": macro.data_source.delimiter,
+            }
+        w.data_panel.set_default_source_options(reconnect_opts)
         w.data_panel.set_reconnect_hint(
-            None if w._data_filepath else w._recent_data_file(swm_path)
+            None if w._data_filepath else w._recent_data_file(swm_path),
+            options=reconnect_opts,
         )
         w.lib_panel.select_path(swm_path, emit=False)
         w.status_bar.showMessage(Strings.STATUS_LOADED_MACRO.format(name=macro.name))
 
-    def save_current_macro(self) -> bool:
+    def _save_macro_to_path(self, path: str) -> bool:
+        """Shared save pipeline with lock conflict, external-edit guard, and state commit."""
         import stepwise.ui.main_window as mw_mod
 
         w = self._win
-        w._cancel_step_test()
-        w._flush_property_undo()
-        path = w._current_macro_path
-        if not path or w._current_macro_read_only:
-            path, _ = mw_mod.QFileDialog.getSaveFileName(
-                w, Strings.SAVE_MACRO_DIALOG_TITLE, w._library_dir, "Stepwise Macro (*.swm)"
-            )
-            if not path:
-                return False
         if not w._check_and_confirm_lock(path, for_save=True):
             return False
         if w._loaded_file_fingerprint is not None and os.path.isfile(path):
@@ -612,12 +624,14 @@ class MacroDocumentController:
                 w, Strings.SAVE_ERROR_TITLE, Strings.SAVE_ERROR.format(error=e)
             )
             return False
+
         if w._locked_macro_path and os.path.normcase(
             os.path.abspath(w._locked_macro_path)
         ) != os.path.normcase(os.path.abspath(path)):
             w._release_macro_lock()
         w._current_macro_path = path
         w._current_macro_read_only = False
+        w.prop_panel.refresh_image_previews()
         w._loaded_file_fingerprint = _file_fingerprint(path)
         w._acquire_macro_lock(path, prompt_on_conflict=False)
         w._mark_saved()
@@ -631,18 +645,57 @@ class MacroDocumentController:
         )
         return True
 
-    def collect_package_images(
-        self, actions: list[ActionItem], image_files: dict[str, bytes]
+    def save_current_macro(self) -> bool:
+        import stepwise.ui.main_window as mw_mod
+
+        w = self._win
+        w._cancel_step_test()
+        w._flush_property_undo()
+        path = w._current_macro_path
+        if not path or w._current_macro_read_only:
+            path, _ = mw_mod.QFileDialog.getSaveFileName(
+                w, Strings.SAVE_MACRO_DIALOG_TITLE, w._library_dir, "Stepwise Macro (*.swm)"
+            )
+            if not path:
+                return False
+        return self._save_macro_to_path(path)
+
+    def save_current_macro_as(self) -> bool:
+        """Save the active macro to a user-chosen .swm or .json path and switch to it."""
+        import stepwise.ui.main_window as mw_mod
+
+        w = self._win
+        if w._is_running:
+            return False
+        w._cancel_step_test()
+        w._flush_property_undo()
+        default_dir = (
+            os.path.dirname(w._current_macro_path)
+            if w._current_macro_path
+            else w._library_dir
+        )
+        path, _ = mw_mod.QFileDialog.getSaveFileName(
+            w,
+            Strings.MENU_SAVE_AS,
+            default_dir,
+            "Stepwise Macro (*.swm);;JSON Macro (*.json)",
+        )
+        if not path:
+            return False
+        return self._save_macro_to_path(path)
+
+    @staticmethod
+    def _collect_images_from_dir(
+        actions: list[ActionItem], base_dir: str, image_files: dict[str, bytes]
     ) -> None:
         import uuid
 
-        w = self._win
         for action in actions:
             for owner in (action, action.guard, action.verify):
                 if owner is None or not owner.image:
                     continue
                 reference = owner.image
-                source = os.path.normpath(os.path.join(w._package_dir, reference))
+                source = os.path.normpath(os.path.join(base_dir, reference))
                 if not os.path.isfile(source):
                     raise FileNotFoundError(reference)
                 entry = reference.replace("\\", "/")
@@ -653,7 +706,127 @@ class MacroDocumentController:
                 owner.image = entry
                 with open(source, "rb") as image_file:
                     image_files[entry] = image_file.read()
-            w._collect_package_images(action.items, image_files)
+            MacroDocumentController._collect_images_from_dir(action.items, base_dir, image_files)
+
+    def import_macro_file(self) -> str | None:
+        """Import an external .swm or .json macro into the library directory and open it."""
+        import stepwise.ui.main_window as mw_mod
+
+        w = self._win
+        if w._is_running:
+            return None
+        w._cancel_step_test()
+        if not w._confirm_discard_changes():
+            return None
+        src_path, _ = mw_mod.QFileDialog.getOpenFileName(
+            w,
+            Strings.IMPORT_MACRO_TITLE,
+            "",
+            "Stepwise Macro (*.swm *.json);;All Files (*)",
+        )
+        if not src_path:
+            return None
+        try:
+            with tempfile.TemporaryDirectory(prefix="stepwise_import_check_") as tmp_dir:
+                imported_macro, src_base_dir = mw_mod.load_package(src_path, extract_dir=tmp_dir)
+                os.makedirs(w._library_dir, exist_ok=True)
+                base_name = os.path.basename(src_path)
+                stem, ext = os.path.splitext(base_name)
+                if src_path.lower().endswith(".json"):
+                    # Bundle .json macro + referenced images into a self-contained .swm package
+                    image_files: dict[str, bytes] = {}
+                    for actions in (
+                        imported_macro.setup,
+                        imported_macro.per_row,
+                        imported_macro.cleanup,
+                    ):
+                        self._collect_images_from_dir(actions, src_base_dir, image_files)
+                    dest_path = os.path.join(w._library_dir, f"{stem}.swm")
+                    counter = 2
+                    while os.path.exists(dest_path):
+                        dest_path = os.path.join(w._library_dir, f"{stem}_{counter}.swm")
+                        counter += 1
+                    mw_mod.save_package(imported_macro, dest_path, image_files=image_files)
+                else:
+                    dest_path = os.path.join(w._library_dir, base_name)
+                    if os.path.normcase(os.path.abspath(src_path)) != os.path.normcase(
+                        os.path.abspath(dest_path)
+                    ):
+                        counter = 2
+                        while os.path.exists(dest_path):
+                            dest_path = os.path.join(w._library_dir, f"{stem}_{counter}{ext}")
+                            counter += 1
+                        shutil.copy2(src_path, dest_path)
+        except Exception as exc:
+            mw_mod.QMessageBox.warning(
+                w, Strings.IMPORT_MACRO_TITLE, Strings.IMPORT_MACRO_FAILED.format(error=exc)
+            )
+            return None
+
+        w.lib_panel.refresh_list()
+        w.load_macro_file(dest_path)
+        if not (
+            w._current_macro_path
+            and os.path.normcase(os.path.abspath(w._current_macro_path))
+            == os.path.normcase(os.path.abspath(dest_path))
+        ):
+            return None
+        w.status_bar.showMessage(
+            Strings.IMPORT_MACRO_SUCCESS.format(name=os.path.basename(dest_path)), 5000
+        )
+        return dest_path
+
+    def export_macro_file(self) -> bool:
+        """Export a self-contained .swm package copy without changing the active file or lock."""
+        import stepwise.ui.main_window as mw_mod
+
+        w = self._win
+        if w._is_running:
+            return False
+        w._cancel_step_test()
+        w._flush_property_undo()
+        safe_stem = "".join(
+            c if c.isalnum() or c in ("-", "_") else "_" for c in (w._current_macro.name or "macro")
+        )
+        default_dir = os.path.expanduser("~")
+        default_path = os.path.join(default_dir, f"{safe_stem}.swm")
+        dest_path, _ = mw_mod.QFileDialog.getSaveFileName(
+            w,
+            Strings.EXPORT_MACRO_TITLE,
+            default_path,
+            "Stepwise Macro (*.swm)",
+        )
+        if not dest_path:
+            return False
+        if w._current_macro_path and os.path.normcase(
+            os.path.abspath(dest_path)
+        ) == os.path.normcase(os.path.abspath(w._current_macro_path)):
+            mw_mod.QMessageBox.warning(
+                w, Strings.EXPORT_MACRO_TITLE, Strings.EXPORT_SAME_FILE_BLOCKED
+            )
+            return False
+        if not w._check_and_confirm_lock(dest_path, for_save=True):
+            return False
+        try:
+            macro_snapshot = mw_mod.copy.deepcopy(w._current_macro)
+            image_files: dict[str, bytes] = {}
+            for actions in (macro_snapshot.setup, macro_snapshot.per_row, macro_snapshot.cleanup):
+                w._collect_package_images(actions, image_files)
+            mw_mod.save_package(macro_snapshot, dest_path, image_files=image_files)
+        except Exception as exc:
+            mw_mod.QMessageBox.warning(
+                w, Strings.SAVE_ERROR_TITLE, Strings.SAVE_ERROR.format(error=exc)
+            )
+            return False
+        w.status_bar.showMessage(
+            Strings.EXPORT_MACRO_SUCCESS.format(path=dest_path), 5000
+        )
+        return True
+
+    def collect_package_images(
+        self, actions: list[ActionItem], image_files: dict[str, bytes]
+    ) -> None:
+        self._collect_images_from_dir(actions, self._win._package_dir, image_files)
 
     # --- Data Binding & Macro Properties Dialog -------------------------------
 
@@ -678,12 +851,40 @@ class MacroDocumentController:
         w.action_tree.set_data_row_count(len(rows))
 
         file_hint = os.path.basename(filepath)
+        ext = os.path.splitext(filepath)[1].lower()
+        src_type = "csv" if ext == ".csv" else "xlsx"
+        opts = (
+            w.data_panel.get_data_source_options()
+            if hasattr(w, "data_panel") and hasattr(w.data_panel, "get_data_source_options")
+            else {}
+        )
+        w._flush_property_undo()
         if w._current_macro.data_source is None:
-            ext = os.path.splitext(filepath)[1].lower()
-            w._current_macro.data_source = DataSourceConfig(
-                type="csv" if ext == ".csv" else "xlsx"
-            )
+            w._current_macro.data_source = DataSourceConfig(type=src_type)
+        else:
+            w._current_macro.data_source.type = src_type
         w._current_macro.data_source.file_hint = file_hint
+        w._current_macro.data_source.sheet = (
+            str(opts["sheet"]) if opts.get("sheet") else None
+        )
+        w._current_macro.data_source.header_row = int(opts.get("header_row") or 1)
+        w._current_macro.data_source.encoding = (
+            str(opts["encoding"]) if opts.get("encoding") else None
+        )
+        w._current_macro.data_source.delimiter = (
+            str(opts["delimiter"]) if opts.get("delimiter") else None
+        )
+        w._prop_edit_baseline = w._current_macro.to_dict()
+        if hasattr(w, "data_panel") and hasattr(w.data_panel, "set_default_source_options"):
+            w.data_panel.set_default_source_options(
+                {
+                    "type": w._current_macro.data_source.type,
+                    "sheet": w._current_macro.data_source.sheet,
+                    "header_row": w._current_macro.data_source.header_row,
+                    "encoding": w._current_macro.data_source.encoding,
+                    "delimiter": w._current_macro.data_source.delimiter,
+                }
+            )
         w._remember_data_file(filepath)
         if pristine:
             w._mark_saved()

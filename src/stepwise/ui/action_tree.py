@@ -11,16 +11,20 @@ Displays 3 sections (Setup / Per Row / Cleanup) in a unified tree view with:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QDropEvent, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
     QMenu,
+    QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -28,8 +32,16 @@ from PySide6.QtWidgets import (
 )
 
 from stepwise.core.models import ActionItem, Macro
+from stepwise.core.variables import extract_variable_names
 from stepwise.ui.strings import Strings, action_type_label, get_current_language
 from stepwise.ui.theme import get_theme_tokens
+
+_ACTION_FILTER_SPECS: tuple[tuple[str, str], ...] = (
+    ("all", "FILTER_ALL"),
+    ("guard_verify", "FILTER_GUARD_VERIFY_ONLY"),
+    ("disabled", "FILTER_DISABLED_ONLY"),
+    ("variables", "FILTER_VARIABLES_ONLY"),
+)
 
 
 def _missing_input_warning(action: ActionItem) -> str | None:
@@ -196,6 +208,7 @@ class ActionTreeWidget(QWidget):
     request_group_actions = Signal(list)  # list[ActionItem]
     request_ungroup_action = Signal(object)  # ActionItem (group)
     request_reorder_action = Signal(object, str, object, int)  # (act, section, parent, idx)
+    request_toggle_enabled = Signal(list)  # list[ActionItem]
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -210,16 +223,31 @@ class ActionTreeWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        # Search and Compact bar
+        # Search, Filter, Expand/Collapse, and Compact bar
         bar_layout = QHBoxLayout()
         self.txt_search = QLineEdit()
         self.txt_search.setPlaceholderText(Strings.SEARCH_ACTIONS)
         self.txt_search.textChanged.connect(self._on_search_changed)
 
+        self.cmb_filter = QComboBox()
+        self._populate_filter_combo()
+        self.cmb_filter.currentIndexChanged.connect(self._on_filter_mode_changed)
+
+        self.btn_expand_all = QPushButton(Strings.TREE_EXPAND_ALL)
+        self.btn_expand_all.setToolTip(Strings.TREE_EXPAND_ALL_TIP)
+        self.btn_expand_all.clicked.connect(self.expand_all_nodes)
+
+        self.btn_collapse_all = QPushButton(Strings.TREE_COLLAPSE_ALL)
+        self.btn_collapse_all.setToolTip(Strings.TREE_COLLAPSE_ALL_TIP)
+        self.btn_collapse_all.clicked.connect(self.collapse_all_groups)
+
         self.chk_compact = QCheckBox(Strings.COMPACT_VIEW)
         self.chk_compact.toggled.connect(self._on_compact_toggled)
 
-        bar_layout.addWidget(self.txt_search)
+        bar_layout.addWidget(self.txt_search, stretch=1)
+        bar_layout.addWidget(self.cmb_filter)
+        bar_layout.addWidget(self.btn_expand_all)
+        bar_layout.addWidget(self.btn_collapse_all)
         bar_layout.addWidget(self.chk_compact)
         layout.addLayout(bar_layout)
 
@@ -298,7 +326,41 @@ class ActionTreeWidget(QWidget):
         self.act_del.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.act_del.triggered.connect(self._on_shortcut_delete)
         self.tree.addAction(self.act_del)
+
+        self.act_toggle_enabled = QAction("Toggle Enabled", self)
+        self.act_toggle_enabled.setShortcut(Qt.Key.Key_Space)
+        self.act_toggle_enabled.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.act_toggle_enabled.triggered.connect(self._on_shortcut_toggle_enabled)
+        self.tree.addAction(self.act_toggle_enabled)
         self._update_target_label()
+
+    def _populate_filter_combo(self) -> None:
+        current = self._filter_mode
+        blocked = self.cmb_filter.blockSignals(True)
+        try:
+            self.cmb_filter.clear()
+            for code, str_key in _ACTION_FILTER_SPECS:
+                self.cmb_filter.addItem(getattr(Strings, str_key), code)
+            idx = self.cmb_filter.findData(current)
+            self.cmb_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            self.cmb_filter.blockSignals(blocked)
+
+    def expand_all_nodes(self) -> None:
+        """Expand every section and group node in the tree."""
+        self.tree.expandAll()
+
+    def collapse_all_groups(self) -> None:
+        """Collapse nested group nodes while keeping the 3 section headers expanded."""
+        root = self.tree.invisibleRootItem()
+        for i in range(root.childCount()):
+            sec_header = root.child(i)
+            sec_header.setExpanded(True)
+            for j in range(sec_header.childCount()):
+                child = sec_header.child(j)
+                data = child.data(0, Qt.ItemDataRole.UserRole)
+                if isinstance(data, ActionItem) and data.type == "group":
+                    child.setExpanded(False)
 
     def _apply_banner_style(self) -> None:
         t = get_theme_tokens()
@@ -324,6 +386,11 @@ class ActionTreeWidget(QWidget):
     def retranslate_ui(self) -> None:
         """Refresh strings and theme colors on language or theme switch."""
         self.txt_search.setPlaceholderText(Strings.SEARCH_ACTIONS)
+        self._populate_filter_combo()
+        self.btn_expand_all.setText(Strings.TREE_EXPAND_ALL)
+        self.btn_expand_all.setToolTip(Strings.TREE_EXPAND_ALL_TIP)
+        self.btn_collapse_all.setText(Strings.TREE_COLLAPSE_ALL)
+        self.btn_collapse_all.setToolTip(Strings.TREE_COLLAPSE_ALL_TIP)
         self.chk_compact.setText(Strings.COMPACT_VIEW)
         self._apply_banner_style()
         self._update_headers()
@@ -407,6 +474,11 @@ class ActionTreeWidget(QWidget):
             self.request_delete_actions.emit(acts)
         elif len(acts) == 1:
             self.request_delete_action.emit(acts[0])
+
+    def _on_shortcut_toggle_enabled(self) -> None:
+        acts = self._get_selected_actions()
+        if acts:
+            self.request_toggle_enabled.emit(acts)
 
     def get_current_target_section(self) -> tuple[str, int]:
         """Return the section and index within the selected item's owning list."""
@@ -858,16 +930,26 @@ class ActionTreeWidget(QWidget):
                     nodes_to_select.append(node)
 
         if nodes_to_select:
+            if select_id:
+                for node in nodes_to_select:
+                    if node.isHidden():
+                        self.txt_search.clear()
+                        if self._filter_mode != "all":
+                            self.cmb_filter.setCurrentIndex(0)
+            else:
+                nodes_to_select = [n for n in nodes_to_select if not n.isHidden()]
+
+        if nodes_to_select:
             self.tree.setCurrentItem(nodes_to_select[0])
             for node in nodes_to_select:
-                if select_id and node.isHidden():
-                    self.txt_search.clear()
                 ancestor = node.parent()
                 while ancestor is not None:
                     ancestor.setExpanded(True)
                     ancestor = ancestor.parent()
                 node.setSelected(True)
             self.tree.scrollToItem(nodes_to_select[0])
+        else:
+            self.tree.setCurrentItem(None)
 
         self.tree.blockSignals(False)
         self._on_selection_changed()
@@ -977,6 +1059,37 @@ class ActionTreeWidget(QWidget):
         self._search_query = text.strip().lower()
         self._apply_filter()
 
+    def _on_filter_mode_changed(self) -> None:
+        self._filter_mode = str(self.cmb_filter.currentData() or "all")
+        self._apply_filter()
+
+    @staticmethod
+    def _action_uses_variables(action: ActionItem) -> bool:
+        if action.type == "type_text" and action.text:
+            return bool(extract_variable_names(action.text, include_builtins=True))
+        if action.type == "window_set_bounds" and action.window_title:
+            return bool(extract_variable_names(action.window_title, include_builtins=True))
+        if action.type == "click" and action.target_mode == "selector" and isinstance(
+            action.selector, Mapping
+        ):
+            for key in ("window_title", "name"):
+                raw = str(action.selector.get(key) or "")
+                if extract_variable_names(raw, include_builtins=True):
+                    return True
+        return False
+
+    def _action_matches_filter_mode(self, action: ActionItem) -> bool:
+        mode = self._filter_mode
+        if mode == "all":
+            return True
+        if mode == "guard_verify":
+            return action.guard is not None or action.verify is not None
+        if mode == "disabled":
+            return not action.enabled
+        if mode == "variables":
+            return self._action_uses_variables(action)
+        return True
+
     def _on_compact_toggled(self, checked: bool) -> None:
         self._is_compact = checked
         t = get_theme_tokens()
@@ -991,6 +1104,17 @@ class ActionTreeWidget(QWidget):
         for i in range(root.childCount()):
             sec_header = root.child(i)
             self._filter_node(sec_header)
+        selection_changed = False
+        for item in list(self.tree.selectedItems()):
+            if item.isHidden():
+                item.setSelected(False)
+                selection_changed = True
+        curr = self.tree.currentItem()
+        if curr is not None and curr.isHidden():
+            self.tree.setCurrentItem(None)
+            selection_changed = True
+        if selection_changed:
+            self._on_selection_changed()
 
     def _filter_node(self, node: QTreeWidgetItem) -> bool:
         data = node.data(0, Qt.UserRole)
@@ -1006,12 +1130,21 @@ class ActionTreeWidget(QWidget):
             node.setHidden(not child_matches and node.childCount() > 0)
             return child_matches
 
+        if isinstance(data, str) and (data.startswith("empty_") or data.startswith("empty_group_")):
+            show_placeholder = not self._search_query and self._filter_mode == "all"
+            node.setHidden(not show_placeholder)
+            return show_placeholder
+
         text_matches = True
         if self._search_query:
             combined = f"{node.text(2)} {node.text(3)} {node.text(6)}".lower()
             text_matches = self._search_query in combined
 
-        should_show = text_matches or child_matches
+        mode_matches = True
+        if isinstance(data, ActionItem):
+            mode_matches = self._action_matches_filter_mode(data)
+
+        should_show = (text_matches and mode_matches) or child_matches
         node.setHidden(not should_show)
         return should_show
 

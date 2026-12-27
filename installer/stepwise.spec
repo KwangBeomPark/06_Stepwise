@@ -17,12 +17,16 @@ icon_ico = os.path.join(project_root, 'assets', 'icons', 'stepwise.ico')
 icon_png = os.path.join(project_root, 'assets', 'icons', 'stepwise.png')
 ui_ico = os.path.join(project_root, 'src', 'stepwise', 'ui', 'stepwise.ico')
 ui_png = os.path.join(project_root, 'src', 'stepwise', 'ui', 'stepwise.png')
+manual_ko = os.path.join(project_root, 'docs', 'manual', 'USER_MANUAL.ko.md')
+manual_en = os.path.join(project_root, 'docs', 'manual', 'USER_MANUAL.md')
 
 added_files = [
     (icon_ico, 'assets/icons'),
     (icon_png, 'assets/icons'),
     (ui_ico, 'stepwise/ui'),
     (ui_png, 'stepwise/ui'),
+    (manual_ko, 'docs/manual'),
+    (manual_en, 'docs/manual'),
 ]
 
 # Exclude heavy unused Qt modules to keep onedir size compact
@@ -101,6 +105,8 @@ a = Analysis(
         'stepwise.ui.macro_properties_dialog',
         'stepwise.ui.execution_coordinator',
         'stepwise.ui.execution_helpers',
+        'stepwise.ui.help_dialogs',
+        'stepwise.ui.image_preview',
         'stepwise.ui.action_tree',
         'stepwise.ui.properties_panel',
         'stepwise.ui.property_builders',

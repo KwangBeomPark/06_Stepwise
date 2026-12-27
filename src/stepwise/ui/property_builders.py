@@ -345,17 +345,31 @@ def build_image_action_editor(
     action: ActionItem,
 ) -> None:
     """Build editor for click_image, wait_image, and wait_image_gone actions."""
+    from stepwise.ui.image_preview import ImageThumbnailLabel, resolve_preview_image_path
+
     h_img = QHBoxLayout()
     panel.txt_image = QLineEdit(action.image or "")
-    panel.txt_image.textChanged.connect(
-        lambda v: setattr(action, "image", v) or panel.property_changed.emit()
-    )
+    panel.lbl_img_preview = ImageThumbnailLabel(max_width=240, max_height=96)
+
+    def _on_img_changed(val: str) -> None:
+        action.image = val
+        if panel.lbl_img_preview is not None:
+            panel.lbl_img_preview.set_image_path(
+                resolve_preview_image_path(val, panel._package_dir)
+            )
+        panel.property_changed.emit()
+
+    panel.txt_image.textChanged.connect(_on_img_changed)
     btn_cap = QPushButton(Strings.CAPTURE_IMAGE)
     btn_cap.setToolTip(Strings.Tooltips.CAPTURE_IMAGE)
     btn_cap.clicked.connect(panel.request_capture.emit)
     h_img.addWidget(panel.txt_image)
     h_img.addWidget(btn_cap)
     act_layout.addRow(Strings.IMAGE_PATH, h_img)
+    act_layout.addRow("", panel.lbl_img_preview)
+    panel.lbl_img_preview.set_image_path(
+        resolve_preview_image_path(action.image, panel._package_dir)
+    )
 
     panel.spin_timeout = QDoubleSpinBox()
     panel.spin_timeout.setRange(0.1, 300.0)
@@ -778,6 +792,100 @@ def build_window_bounds_editor(
     h_win_actions.addWidget(btn_get_bounds)
     h_win_actions.addWidget(btn_test_align)
     act_layout.addRow(h_win_actions)
+
+
+def build_guard_verify_section(panel: PropertiesPanel, action: ActionItem) -> None:
+    """Build collapsible Guard & Verify visual safety check section with thumbnails."""
+    from stepwise.core.models import ImageCondition
+    from stepwise.ui.image_preview import ImageThumbnailLabel, resolve_preview_image_path
+
+    expanded = action.guard is not None or action.verify is not None
+    panel.btn_safety_toggle = QPushButton()
+    panel.btn_safety_toggle.setCheckable(True)
+    panel.btn_safety_toggle.setChecked(expanded)
+    panel.btn_safety_toggle.setStyleSheet("text-align: left; padding: 4px 8px;")
+    panel.btn_safety_toggle.setToolTip(Strings.ADVANCED_SAFETY_TOGGLE_TIP)
+    panel.container_layout.addWidget(panel.btn_safety_toggle)
+
+    safety_box = QGroupBox(Strings.SAFETY_BOX_TITLE)
+    panel.safety_box = safety_box
+    safety_layout = QFormLayout(safety_box)
+
+    h_guard = QHBoxLayout()
+    panel.txt_guard_image = QLineEdit(action.guard.image if action.guard else "")
+    panel.txt_guard_image.setPlaceholderText(Strings.GUARD_PLACEHOLDER)
+    panel.lbl_guard_preview = ImageThumbnailLabel(max_width=220, max_height=84)
+
+    def _on_guard_text(val: str) -> None:
+        v = val.strip()
+        if not v:
+            action.guard = None
+        elif action.guard is not None:
+            action.guard.image = v
+        else:
+            action.guard = ImageCondition(image=v)
+        if panel.lbl_guard_preview is not None:
+            panel.lbl_guard_preview.set_image_path(
+                resolve_preview_image_path(v, panel._package_dir)
+            )
+        panel.property_changed.emit()
+
+    panel.txt_guard_image.textChanged.connect(_on_guard_text)
+    btn_cap_guard = QPushButton(Strings.CAPTURE_SHORT_BTN)
+    btn_cap_guard.setToolTip(Strings.Tooltips.GUARD_CHECK)
+    btn_cap_guard.clicked.connect(panel.request_capture_guard.emit)
+    h_guard.addWidget(panel.txt_guard_image)
+    h_guard.addWidget(btn_cap_guard)
+    safety_layout.addRow(Strings.GUARD_SECTION, h_guard)
+    safety_layout.addRow("", panel.lbl_guard_preview)
+    panel.lbl_guard_preview.set_image_path(
+        resolve_preview_image_path(
+            action.guard.image if action.guard else None, panel._package_dir
+        )
+    )
+
+    h_verify = QHBoxLayout()
+    panel.txt_verify_image = QLineEdit(action.verify.image if action.verify else "")
+    panel.txt_verify_image.setPlaceholderText(Strings.VERIFY_PLACEHOLDER)
+    panel.lbl_verify_preview = ImageThumbnailLabel(max_width=220, max_height=84)
+
+    def _on_verify_text(val: str) -> None:
+        v = val.strip()
+        if not v:
+            action.verify = None
+        elif action.verify is not None:
+            action.verify.image = v
+        else:
+            action.verify = ImageCondition(image=v)
+        if panel.lbl_verify_preview is not None:
+            panel.lbl_verify_preview.set_image_path(
+                resolve_preview_image_path(v, panel._package_dir)
+            )
+        panel.property_changed.emit()
+
+    panel.txt_verify_image.textChanged.connect(_on_verify_text)
+    btn_cap_verify = QPushButton(Strings.CAPTURE_SHORT_BTN)
+    btn_cap_verify.setToolTip(Strings.Tooltips.VERIFY_CHECK)
+    btn_cap_verify.clicked.connect(panel.request_capture_verify.emit)
+    h_verify.addWidget(panel.txt_verify_image)
+    h_verify.addWidget(btn_cap_verify)
+    safety_layout.addRow(Strings.VERIFY_SECTION, h_verify)
+    safety_layout.addRow("", panel.lbl_verify_preview)
+    panel.lbl_verify_preview.set_image_path(
+        resolve_preview_image_path(
+            action.verify.image if action.verify else None, panel._package_dir
+        )
+    )
+
+    panel.container_layout.addWidget(safety_box)
+
+    def _set_safety_expanded(checked: bool) -> None:
+        arrow = "▾" if checked else "▸"
+        panel.btn_safety_toggle.setText(f"{arrow} {Strings.ADVANCED_SAFETY_TOGGLE}")
+        safety_box.setVisible(checked)
+
+    panel.btn_safety_toggle.toggled.connect(_set_safety_expanded)
+    _set_safety_expanded(expanded)
 
 
 PROPERTY_EDITOR_REGISTRY: dict[

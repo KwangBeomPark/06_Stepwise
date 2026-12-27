@@ -788,6 +788,96 @@ class Strings:
     STATUS_ROW_MARKED = "Row #{row} marked as {status}"
     STATUS_ROW_NOT_IN_DATA = "Cannot run row #{row}: row is not in the loaded data."
 
+    # UX Wave 1 — Image Previews, Data Options/Filters, Action Tree & Help/Macro Menus
+    IMG_PREVIEW_CLICK_TIP = "Click to view full size ({w}x{h} px)"
+    IMG_PREVIEW_MISSING = "Image file not found"
+    IMG_PREVIEW_DIALOG_TITLE = "Image Preview — {name}"
+    IMG_PREVIEW_SIZE_INFO = "{name}  ({w} x {h} px)"
+    IMG_PREVIEW_OPEN_EXTERNAL = "Open Externally"
+    IMG_PREVIEW_CLOSE = "Close"
+
+    DATA_COL_ROW = "Row"
+    DATA_COL_STATUS = "Status"
+    DATA_CHIP_TOOLTIP = "Click to insert {{{column}}} variable into the active text field."
+    DATA_OPTION_AUTO = "Auto"
+    DATA_DELIM_COMMA = "Comma (,)"
+    DATA_DELIM_SEMICOLON = "Semicolon (;)"
+    DATA_DELIM_TAB = "Tab (\\t)"
+    DATA_DELIM_PIPE = "Pipe (|)"
+    DATA_STATUS_FILTER_LABEL = "Filter:"
+    DATA_STATUS_FILTER_ALL = "All rows"
+    DATA_STATUS_FILTER_FAILED = "Failed only"
+    DATA_STATUS_FILTER_INCOMPLETE = "Incomplete only"
+    DATA_STATUS_FILTER_DONE = "Done only"
+    DATA_STATUS_FILTER_SKIPPED = "Skipped only"
+    DATA_STATUS_SUMMARY = "Done {done} · Failed {failed} · Pending {pending} · Skipped {skipped}"
+    DATA_APPLY_OPTIONS = "Apply"
+    DATA_RELOAD_RESET_TITLE = "Reload Data Source?"
+    DATA_RELOAD_RESET_MSG = (
+        "Changing data source options will reload the file and clear current row statuses "
+        "(Done/Failed/Skipped).\nContinue?"
+    )
+    DATA_LOAD_RETRY_DEFAULTS_MSG = (
+        "{file} could not be loaded with this macro's saved data options.\n{error}\n\n"
+        "Retry using default settings (Header row 1 · Auto)?"
+    )
+    EXPORT_SAME_FILE_BLOCKED = (
+        "Cannot export over the currently open macro file. Choose a different path or use Save."
+    )
+    TEST_1_ROW_NO_VISIBLE = "No visible row matches the current status filter."
+    TEST_1_ROW_SELECT_ROW = "Select a visible row in the data table to test."
+
+    TREE_EXPAND_ALL = "Expand"
+    TREE_COLLAPSE_ALL = "Collapse"
+    TREE_EXPAND_ALL_TIP = "Expand all sections and groups"
+    TREE_COLLAPSE_ALL_TIP = "Collapse all groups"
+    STATUS_TOGGLED_ENABLED = "Toggled enabled state for {count} step(s)"
+
+    MENU_SAVE_MACRO = "Save (Ctrl+S)"
+    MENU_SAVE_AS = "Save As... (Ctrl+Shift+S)"
+    MENU_IMPORT_MACRO = "Import Macro (.swm/.json)..."
+    MENU_EXPORT_MACRO = "Export Macro Package (.swm)..."
+    IMPORT_MACRO_TITLE = "Import Macro"
+    IMPORT_MACRO_SUCCESS = 'Imported "{name}" into the library.'
+    IMPORT_MACRO_FAILED = "Could not import macro:\n{error}"
+    EXPORT_MACRO_TITLE = "Export Macro Package"
+    EXPORT_MACRO_SUCCESS = 'Exported macro package to "{path}".'
+
+    MENU_USER_MANUAL = "Open User Manual"
+    MENU_SHORTCUTS = "Keyboard Shortcuts... (F1)"
+    MANUAL_OPEN_FAILED = "Could not open the user manual."
+
+    ABOUT_WINDOW_TITLE = "About Stepwise"
+    ABOUT_SUBTITLE = "Windows Data-Driven Desktop Automation Tool"
+    ABOUT_VERSION = "Version: v{version}"
+    ABOUT_ENV = "Runtime: Python {python} · PySide6 {pyside} · {os}"
+    ABOUT_LICENSE = "License: MIT License"
+    ABOUT_OPEN_GITHUB = "Open GitHub"
+    ABOUT_CHECK_UPDATES = "Check for Updates"
+
+    SHORTCUTS_WINDOW_TITLE = "Keyboard Shortcuts"
+    SHORTCUTS_SEC_EDITING = "Editing & Tree Navigation"
+    SHORTCUTS_SEC_CAPTURE = "Screen & Element Capture"
+    SHORTCUTS_SEC_EXECUTION = "Execution & Help"
+    SHORTCUTS_DESC_SAVE = "Save current macro"
+    SHORTCUTS_DESC_SAVE_AS = "Save macro under a new name"
+    SHORTCUTS_DESC_UNDO = "Undo last macro edit"
+    SHORTCUTS_DESC_REDO = "Redo undone edit"
+    SHORTCUTS_DESC_MOVE = "Move selected step up / down within section"
+    SHORTCUTS_DESC_COPY_CUT_PASTE = "Copy / Cut / Paste selected step(s)"
+    SHORTCUTS_DESC_DUPLICATE = "Duplicate selected step"
+    SHORTCUTS_DESC_DELETE = "Delete selected step(s)"
+    SHORTCUTS_DESC_TOGGLE_ENABLED = "Enable / disable selected step(s) in Action Tree"
+    SHORTCUTS_DESC_PICK_COORDS = "Pick screen coordinates"
+    SHORTCUTS_DESC_PICK_ELEMENT = "Pick UI element selector"
+    SHORTCUTS_DESC_CAPTURE_IMAGE = "Freeze screen and capture image template"
+    SHORTCUTS_DESC_CAPTURE_TAB = "Switch active monitor during F8 / Ctrl+F8 / F9 capture"
+    SHORTCUTS_DESC_CAPTURE_ESC = "Cancel capture overlay"
+    SHORTCUTS_DESC_RUN = "Open pre-flight check and run macro"
+    SHORTCUTS_DESC_PAUSE = "Pause / resume running macro (global)"
+    SHORTCUTS_DESC_STOP = "Instant emergency stop (global)"
+    SHORTCUTS_DESC_SHORTCUTS = "Open this keyboard shortcuts guide"
+
     class Tooltips:
         """Centralized rich HTML tooltips (SuperTips) for key UI interactions."""
 
@@ -1673,6 +1763,88 @@ _KO_STRINGS: dict[str, str] = {
     "STATUS_CONNECTED_DATA": "데이터 연결됨: {file} ({rows}행)",
     "STATUS_ROW_MARKED": "#{row}행을 '{status}' 상태로 변경했습니다",
     "STATUS_ROW_NOT_IN_DATA": "#{row}행을 실행할 수 없습니다: 불러온 데이터에 해당 행이 없습니다.",
+    "IMG_PREVIEW_CLICK_TIP": "클릭해 원본 크기로 보기 ({w}x{h} px)",
+    "IMG_PREVIEW_MISSING": "이미지 파일을 찾을 수 없습니다",
+    "IMG_PREVIEW_DIALOG_TITLE": "이미지 미리보기 — {name}",
+    "IMG_PREVIEW_SIZE_INFO": "{name}  ({w} x {h} px)",
+    "IMG_PREVIEW_OPEN_EXTERNAL": "외부 뷰어로 열기",
+    "IMG_PREVIEW_CLOSE": "닫기",
+    "DATA_COL_ROW": "행",
+    "DATA_COL_STATUS": "상태",
+    "DATA_CHIP_TOOLTIP": "클릭하면 현재 텍스트 입력 칸에 {{{column}}} 변수가 삽입됩니다.",
+    "DATA_OPTION_AUTO": "자동",
+    "DATA_DELIM_COMMA": "쉼표 (,)",
+    "DATA_DELIM_SEMICOLON": "세미콜론 (;)",
+    "DATA_DELIM_TAB": "탭 (\\t)",
+    "DATA_DELIM_PIPE": "파이프 (|)",
+    "DATA_STATUS_FILTER_LABEL": "상태 필터:",
+    "DATA_STATUS_FILTER_ALL": "전체 행",
+    "DATA_STATUS_FILTER_FAILED": "실패만",
+    "DATA_STATUS_FILTER_INCOMPLETE": "미완료만",
+    "DATA_STATUS_FILTER_DONE": "완료만",
+    "DATA_STATUS_FILTER_SKIPPED": "건너뜀만",
+    "DATA_STATUS_SUMMARY": "완료 {done} · 실패 {failed} · 대기 {pending} · 건너뜀 {skipped}",
+    "DATA_APPLY_OPTIONS": "적용",
+    "DATA_RELOAD_RESET_TITLE": "데이터 다시 불러오기",
+    "DATA_RELOAD_RESET_MSG": (
+        "데이터 옵션을 변경해 다시 불러오면 현재 행 처리 상태(완료/실패/건너뜀)가 초기화됩니다.\n"
+        "계속할까요?"
+    ),
+    "DATA_LOAD_RETRY_DEFAULTS_MSG": (
+        "{file} 파일을 매크로에 저장된 데이터 옵션으로 열지 못했습니다.\n{error}\n\n"
+        "기본 설정(머리글 1행 · 자동 감지)으로 다시 열까요?"
+    ),
+    "EXPORT_SAME_FILE_BLOCKED": (
+        "현재 열려 있는 매크로 파일에는 내보낼 수 없습니다. 다른 경로를 선택하거나 저장을 사용하세요."
+    ),
+    "TEST_1_ROW_NO_VISIBLE": "현재 상태 필터에 표시된 행이 없습니다.",
+    "TEST_1_ROW_SELECT_ROW": "테스트할 행을 데이터 표에서 선택하세요.",
+    "TREE_EXPAND_ALL": "펼치기",
+    "TREE_COLLAPSE_ALL": "접기",
+    "TREE_EXPAND_ALL_TIP": "모든 구역과 그룹 펼치기",
+    "TREE_COLLAPSE_ALL_TIP": "모든 그룹 접기",
+    "STATUS_TOGGLED_ENABLED": "{count}개 단계의 활성/비활성 상태를 전환했습니다",
+    "MENU_SAVE_MACRO": "저장 (Ctrl+S)",
+    "MENU_SAVE_AS": "다른 이름으로 저장... (Ctrl+Shift+S)",
+    "MENU_IMPORT_MACRO": "매크로 가져오기 (.swm/.json)...",
+    "MENU_EXPORT_MACRO": "매크로 패키지 내보내기 (.swm)...",
+    "IMPORT_MACRO_TITLE": "매크로 가져오기",
+    "IMPORT_MACRO_SUCCESS": '"{name}" 매크로를 라이브러리로 가져왔습니다.',
+    "IMPORT_MACRO_FAILED": "매크로를 가져올 수 없습니다:\n{error}",
+    "EXPORT_MACRO_TITLE": "매크로 패키지 내보내기",
+    "EXPORT_MACRO_SUCCESS": '매크로 패키지를 "{path}"로 내보냈습니다.',
+    "MENU_USER_MANUAL": "사용자 매뉴얼 열기",
+    "MENU_SHORTCUTS": "단축키 일람... (F1)",
+    "MANUAL_OPEN_FAILED": "사용자 매뉴얼을 열 수 없습니다.",
+    "ABOUT_WINDOW_TITLE": "Stepwise 정보",
+    "ABOUT_SUBTITLE": "Windows 데이터 기반 데스크톱 매크로 자동화 도구",
+    "ABOUT_VERSION": "버전: v{version}",
+    "ABOUT_ENV": "실행 환경: Python {python} · PySide6 {pyside} · {os}",
+    "ABOUT_LICENSE": "라이선스: MIT License",
+    "ABOUT_OPEN_GITHUB": "GitHub 열기",
+    "ABOUT_CHECK_UPDATES": "업데이트 확인",
+    "SHORTCUTS_WINDOW_TITLE": "단축키 일람",
+    "SHORTCUTS_SEC_EDITING": "편집 및 동작 트리",
+    "SHORTCUTS_SEC_CAPTURE": "화면 및 UI 요소 캡처",
+    "SHORTCUTS_SEC_EXECUTION": "실행 및 도움말",
+    "SHORTCUTS_DESC_SAVE": "현재 매크로 저장",
+    "SHORTCUTS_DESC_SAVE_AS": "다른 이름으로 매크로 저장",
+    "SHORTCUTS_DESC_UNDO": "마지막 매크로 편집 실행 취소",
+    "SHORTCUTS_DESC_REDO": "취소한 편집 다시 실행",
+    "SHORTCUTS_DESC_MOVE": "선택한 단계를 구역/그룹 내에서 위·아래로 이동",
+    "SHORTCUTS_DESC_COPY_CUT_PASTE": "선택한 단계 복사 / 잘라내기 / 붙여넣기",
+    "SHORTCUTS_DESC_DUPLICATE": "선택한 단계 복제",
+    "SHORTCUTS_DESC_DELETE": "선택한 단계 삭제",
+    "SHORTCUTS_DESC_TOGGLE_ENABLED": "동작 트리에서 선택한 단계 활성/비활성 전환",
+    "SHORTCUTS_DESC_PICK_COORDS": "화면 좌표 지정",
+    "SHORTCUTS_DESC_PICK_ELEMENT": "UI 요소(Selector) 선택",
+    "SHORTCUTS_DESC_CAPTURE_IMAGE": "화면 일시정지 후 이미지 템플릿 캡처",
+    "SHORTCUTS_DESC_CAPTURE_TAB": "F8 / Ctrl+F8 / F9 캡처 중 보조 모니터 전환",
+    "SHORTCUTS_DESC_CAPTURE_ESC": "캡처 오버레이 취소",
+    "SHORTCUTS_DESC_RUN": "실행 전 점검 열기 및 매크로 실행",
+    "SHORTCUTS_DESC_PAUSE": "실행 중 일시정지 / 재개 (전역 단축키)",
+    "SHORTCUTS_DESC_STOP": "즉시 비상 정지 (전역 단축키)",
+    "SHORTCUTS_DESC_SHORTCUTS": "이 단축키 일람 창 열기",
 }
 
 _KO_TOOLTIPS: dict[str, str] = {

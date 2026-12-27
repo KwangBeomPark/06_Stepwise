@@ -128,6 +128,24 @@ def detect_csv_encoding_and_delimiter(
     return encoding, delimiter
 
 
+def get_excel_sheet_info(filepath: str) -> tuple[list[str], str | None]:
+    """Return ``(sheetnames, active_sheet_name)`` for an .xlsx workbook."""
+    if not filepath or not os.path.isfile(filepath) or not filepath.lower().endswith(".xlsx"):
+        return [], None
+    wb = openpyxl.load_workbook(filepath, read_only=True, data_only=True)
+    try:
+        names = list(wb.sheetnames)
+        active = wb.active.title if wb.active is not None else (names[0] if names else None)
+        return names, active
+    finally:
+        wb.close()
+
+
+def list_excel_sheets(filepath: str) -> list[str]:
+    """Return worksheet names for an .xlsx workbook (empty list for non-xlsx)."""
+    return get_excel_sheet_info(filepath)[0]
+
+
 def read_data_file(
     filepath: str,
     sheet: str | None = None,
@@ -200,7 +218,14 @@ def _read_xlsx(
 ) -> tuple[list[str], list[dict[str, str]], list[int]]:
     wb = openpyxl.load_workbook(filepath, read_only=True, data_only=True)
     try:
-        ws = wb[sheet] if sheet and sheet in wb.sheetnames else wb.active
+        if sheet:
+            if sheet not in wb.sheetnames:
+                raise ValueError(
+                    f"Sheet '{sheet}' not found in workbook '{os.path.basename(filepath)}'."
+                )
+            ws = wb[sheet]
+        else:
+            ws = wb.active
         if ws is None:
             raise ValueError(f"No active sheet in workbook {filepath}")
         return _parse_normalized_rows(ws.iter_rows(values_only=True), header_row=header_row)

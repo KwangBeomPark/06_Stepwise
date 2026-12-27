@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from stepwise.engine.results import RESULTS_COLUMNS
 from stepwise.engine.runner import RunSummary
+from stepwise.ui.image_preview import ImageThumbnailLabel
 from stepwise.ui.strings import Strings
 from stepwise.ui.theme import get_theme_tokens
 
@@ -118,6 +119,12 @@ class RunSummaryDialog(QDialog):
             lbl_reason.setWordWrap(True)
             lbl_reason.setStyleSheet(f"color: {t['status_fail']}; font-weight: 500;")
             layout_fail.addWidget(lbl_reason)
+
+            self.lbl_screenshot_preview: ImageThumbnailLabel | None = None
+            if summary.screenshot_path and os.path.exists(summary.screenshot_path):
+                self.lbl_screenshot_preview = ImageThumbnailLabel(max_width=440, max_height=180)
+                self.lbl_screenshot_preview.set_image_path(summary.screenshot_path)
+                layout_fail.addWidget(self.lbl_screenshot_preview)
 
             h_fail_btns = QHBoxLayout()
             if summary.failure.step_id:

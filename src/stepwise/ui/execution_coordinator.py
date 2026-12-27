@@ -118,9 +118,21 @@ class ExecutionCoordinator:
         w._cancel_step_test()
         row_index = 0
         if w._data_rows:
-            selected = w.data_panel.table.currentRow()
-            if 0 <= selected < len(w._data_rows):
-                row_index = selected
+            if len(w.data_panel._rows) == len(w._data_rows):
+                visible_idx = w.data_panel.get_selected_visible_row_index()
+                if visible_idx is None:
+                    msg = (
+                        Strings.TEST_1_ROW_SELECT_ROW
+                        if w.data_panel.has_visible_rows()
+                        else Strings.TEST_1_ROW_NO_VISIBLE
+                    )
+                    mw_mod.QMessageBox.information(w, Strings.TEST_1_ROW, msg)
+                    return
+                row_index = visible_idx
+            else:
+                selected = w.data_panel.table.currentRow()
+                if 0 <= selected < len(w._data_rows):
+                    row_index = selected
         rows = [w._data_rows[row_index]] if w._data_rows else None
         row_nums = [w._data_row_nums[row_index]] if w._data_rows else None
         blocking = [

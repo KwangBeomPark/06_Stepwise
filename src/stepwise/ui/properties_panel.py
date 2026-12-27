@@ -31,13 +31,15 @@ from PySide6.QtWidgets import (
 )
 
 from stepwise.core.action_registry import ACTION_REGISTRY
-from stepwise.core.models import ActionItem, ImageCondition
+from stepwise.core.models import ActionItem
 from stepwise.core.variables import substitute_variables
 from stepwise.services.input_win import parse_key_combination
+from stepwise.ui.image_preview import ImageThumbnailLabel, resolve_preview_image_path
 from stepwise.ui.property_builders import (
     CHIPS_PER_ROW,
     KEY_PRESETS,
     PROPERTY_EDITOR_REGISTRY,
+    build_guard_verify_section,
 )
 from stepwise.ui.strings import Strings, action_type_label, get_current_language
 from stepwise.ui.theme import get_theme_tokens
@@ -71,11 +73,15 @@ class PropertiesPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._current_action: ActionItem | None = None
+        self._package_dir: str | None = None
         self._available_headers: list[str] = []
         self._sample_row: dict[str, str] = {}
         self.txt_text: QLineEdit | None = None
         self.lbl_row_preview: QLabel | None = None
         self.lbl_hangeul_hint: QLabel | None = None
+        self.lbl_img_preview: ImageThumbnailLabel | None = None
+        self.lbl_guard_preview: ImageThumbnailLabel | None = None
+        self.lbl_verify_preview: ImageThumbnailLabel | None = None
         self.chips_widget: QWidget | None = None
         self.chip_buttons: list[QPushButton] = []
         self.btn_locate: QPushButton | None = None
@@ -137,6 +143,33 @@ class PropertiesPanel(QWidget):
 
         self.container_layout.addWidget(guide_widget)
         self.container_layout.addStretch()
+
+    def set_package_dir(self, package_dir: str | None) -> None:
+        """Update base directory used to resolve relative image paths for thumbnail previews."""
+        self._package_dir = package_dir
+        self.refresh_image_previews()
+
+    def refresh_image_previews(self) -> None:
+        """Reload thumbnail previews for the currently selected action."""
+        action = self._current_action
+        if action is None:
+            return
+        if self.lbl_img_preview is not None:
+            self.lbl_img_preview.set_image_path(
+                resolve_preview_image_path(action.image, self._package_dir)
+            )
+        if self.lbl_guard_preview is not None:
+            self.lbl_guard_preview.set_image_path(
+                resolve_preview_image_path(
+                    action.guard.image if action.guard else None, self._package_dir
+                )
+            )
+        if self.lbl_verify_preview is not None:
+            self.lbl_verify_preview.set_image_path(
+                resolve_preview_image_path(
+                    action.verify.image if action.verify else None, self._package_dir
+                )
+            )
 
     def _clear_container(self) -> None:
         old_container = self.scroll.takeWidget()
@@ -208,73 +241,7 @@ class PropertiesPanel(QWidget):
         # 3. Guard & Verify Visual Safety Checks (for non-image, non-group actions)
         spec = ACTION_REGISTRY.get(action.type)
         if spec is not None and spec.allows_guard_verify:
-            # Advanced: folded unless this step already uses Guard/Verify. Folding only
-            # hides the editors; action.guard / action.verify are left untouched.
-            expanded = action.guard is not None or action.verify is not None
-            self.btn_safety_toggle = QPushButton()
-            self.btn_safety_toggle.setCheckable(True)
-            self.btn_safety_toggle.setChecked(expanded)
-            self.btn_safety_toggle.setStyleSheet("text-align: left; padding: 4px 8px;")
-            self.btn_safety_toggle.setToolTip(Strings.ADVANCED_SAFETY_TOGGLE_TIP)
-            self.container_layout.addWidget(self.btn_safety_toggle)
-
-            safety_box = QGroupBox(Strings.SAFETY_BOX_TITLE)
-            self.safety_box = safety_box
-            safety_layout = QFormLayout(safety_box)
-
-            h_guard = QHBoxLayout()
-            self.txt_guard_image = QLineEdit(action.guard.image if action.guard else "")
-            self.txt_guard_image.setPlaceholderText(Strings.GUARD_PLACEHOLDER)
-
-            def _on_guard_text(val: str) -> None:
-                v = val.strip()
-                if not v:
-                    action.guard = None
-                elif action.guard is not None:
-                    action.guard.image = v
-                else:
-                    action.guard = ImageCondition(image=v)
-                self.property_changed.emit()
-
-            self.txt_guard_image.textChanged.connect(_on_guard_text)
-            btn_cap_guard = QPushButton(Strings.CAPTURE_SHORT_BTN)
-            btn_cap_guard.setToolTip(Strings.Tooltips.GUARD_CHECK)
-            btn_cap_guard.clicked.connect(self.request_capture_guard.emit)
-            h_guard.addWidget(self.txt_guard_image)
-            h_guard.addWidget(btn_cap_guard)
-            safety_layout.addRow(Strings.GUARD_SECTION, h_guard)
-
-            h_verify = QHBoxLayout()
-            self.txt_verify_image = QLineEdit(action.verify.image if action.verify else "")
-            self.txt_verify_image.setPlaceholderText(Strings.VERIFY_PLACEHOLDER)
-
-            def _on_verify_text(val: str) -> None:
-                v = val.strip()
-                if not v:
-                    action.verify = None
-                elif action.verify is not None:
-                    action.verify.image = v
-                else:
-                    action.verify = ImageCondition(image=v)
-                self.property_changed.emit()
-
-            self.txt_verify_image.textChanged.connect(_on_verify_text)
-            btn_cap_verify = QPushButton(Strings.CAPTURE_SHORT_BTN)
-            btn_cap_verify.setToolTip(Strings.Tooltips.VERIFY_CHECK)
-            btn_cap_verify.clicked.connect(self.request_capture_verify.emit)
-            h_verify.addWidget(self.txt_verify_image)
-            h_verify.addWidget(btn_cap_verify)
-            safety_layout.addRow(Strings.VERIFY_SECTION, h_verify)
-
-            self.container_layout.addWidget(safety_box)
-
-            def _set_safety_expanded(checked: bool) -> None:
-                arrow = "▾" if checked else "▸"
-                self.btn_safety_toggle.setText(f"{arrow} {Strings.ADVANCED_SAFETY_TOGGLE}")
-                safety_box.setVisible(checked)
-
-            self.btn_safety_toggle.toggled.connect(_set_safety_expanded)
-            _set_safety_expanded(expanded)
+            build_guard_verify_section(self, action)
 
         # 4. Action Buttons (Test this step)
         btn_layout = QHBoxLayout()

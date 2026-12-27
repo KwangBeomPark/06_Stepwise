@@ -16,9 +16,10 @@ from collections.abc import Callable
 from datetime import datetime
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -26,6 +27,8 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QSpinBox,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -33,11 +36,66 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from stepwise.services.data_source import export_execution_results_xlsx, read_data_file
+from stepwise.services.data_source import (
+    export_execution_results_xlsx,
+    get_excel_sheet_info,
+    read_data_file,
+)
 from stepwise.ui.strings import Strings, format_status_display, normalize_status_code
 from stepwise.ui.theme import get_theme_tokens
 
 DATA_FILE_EXTENSIONS = (".xlsx", ".csv")
+
+
+class _NoWheelComboBox(QComboBox):
+    """QComboBox that ignores accidental mouse wheel scrolls unless focused."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
+
+
+class _NoWheelSpinBox(QSpinBox):
+    """QSpinBox that ignores unfocused wheel events and defers multi-digit edits."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setKeyboardTracking(False)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
+_CSV_ENCODINGS: tuple[tuple[str, str | None], ...] = (
+    ("AUTO", None),
+    ("UTF-8 (BOM)", "utf-8-sig"),
+    ("UTF-8", "utf-8"),
+    ("CP949 / EUC-KR", "cp949"),
+    ("CP1250", "cp1250"),
+    ("UTF-16", "utf-16"),
+)
+_CSV_DELIMITERS: tuple[tuple[str, str | None], ...] = (
+    ("DATA_OPTION_AUTO", None),
+    ("DATA_DELIM_COMMA", ","),
+    ("DATA_DELIM_SEMICOLON", ";"),
+    ("DATA_DELIM_TAB", "\t"),
+    ("DATA_DELIM_PIPE", "|"),
+)
+_STATUS_FILTER_SPECS: tuple[tuple[str, str], ...] = (
+    ("all", "DATA_STATUS_FILTER_ALL"),
+    ("failed", "DATA_STATUS_FILTER_FAILED"),
+    ("incomplete", "DATA_STATUS_FILTER_INCOMPLETE"),
+    ("done", "DATA_STATUS_FILTER_DONE"),
+    ("skipped", "DATA_STATUS_FILTER_SKIPPED"),
+)
 
 
 class DataPanel(QWidget):
@@ -57,14 +115,26 @@ class DataPanel(QWidget):
         # Stores detail metadata per row: {"timestamp": "...", "reason": "..."}
         self._row_details: dict[int, dict[str, str]] = {}
         self._reconnect_path: str | None = None
+        self._reconnect_options: dict[str, object] | None = None
+        self._default_source_options: dict[str, object] | None = None
         self._running = False
+        self._source_sheet: str | None = None  # Explicit sheet choice; None = workbook active sheet
+        self._display_sheet: str | None = None  # Sheet actually displayed in combo
+        self._active_sheet_name: str | None = None
+        self._source_header_row: int = 1
+        self._source_encoding: str | None = None
+        self._source_delimiter: str | None = None
+        self._available_sheets: list[str] = []
+        self._status_filter: str = "all"
+        self._hidden_selected_row_number: int | None = None
+        self._last_load_error: Exception | None = None
         # Optional hook run before the file dialog opens (e.g. to cancel pending input).
         self.before_prompt: Callable[[], None] | None = None
         self.setAcceptDrops(True)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         # Header controls
         top_layout = QHBoxLayout()
@@ -85,17 +155,76 @@ class DataPanel(QWidget):
         top_layout.addWidget(self.btn_export)
         top_layout.addWidget(self.lbl_info)
         top_layout.addStretch()
+
+        self.lbl_status_summary = QLabel("")
+        self.lbl_status_summary.hide()
+        top_layout.addWidget(self.lbl_status_summary)
+
+        self.lbl_status_filter = QLabel(Strings.DATA_STATUS_FILTER_LABEL)
+        self.lbl_status_filter.hide()
+        self.cmb_status_filter = _NoWheelComboBox()
+        self._populate_status_filter_combo()
+        self.cmb_status_filter.currentIndexChanged.connect(self._on_status_filter_changed)
+        self.cmb_status_filter.hide()
+        top_layout.addWidget(self.lbl_status_filter)
+        top_layout.addWidget(self.cmb_status_filter)
         layout.addLayout(top_layout)
 
-        # Chips container for quick column variable insertion
+        # Contextual Data Source Options bar (Sheet / Header Row / CSV Encoding / Delimiter + Apply)
+        self.options_widget = QWidget()
+        opts_layout = QHBoxLayout(self.options_widget)
+        opts_layout.setContentsMargins(0, 0, 0, 0)
+        opts_layout.setSpacing(8)
+
+        self.lbl_sheet = QLabel(Strings.SHEET)
+        self.cmb_sheet = _NoWheelComboBox()
+        self.cmb_sheet.setMinimumWidth(110)
+        opts_layout.addWidget(self.lbl_sheet)
+        opts_layout.addWidget(self.cmb_sheet)
+
+        self.lbl_encoding = QLabel(Strings.ENCODING)
+        self.cmb_encoding = _NoWheelComboBox()
+        self._populate_encoding_combo()
+        opts_layout.addWidget(self.lbl_encoding)
+        opts_layout.addWidget(self.cmb_encoding)
+
+        self.lbl_delimiter = QLabel(Strings.DELIMITER)
+        self.cmb_delimiter = _NoWheelComboBox()
+        self._populate_delimiter_combo()
+        opts_layout.addWidget(self.lbl_delimiter)
+        opts_layout.addWidget(self.cmb_delimiter)
+
+        self.lbl_header_row = QLabel(Strings.HEADER_ROW)
+        self.spin_header_row = _NoWheelSpinBox()
+        self.spin_header_row.setRange(1, 50)
+        self.spin_header_row.setValue(1)
+        opts_layout.addWidget(self.lbl_header_row)
+        opts_layout.addWidget(self.spin_header_row)
+
+        self.btn_apply_options = QPushButton(Strings.DATA_APPLY_OPTIONS)
+        self.btn_apply_options.clicked.connect(self._on_apply_source_options)
+        opts_layout.addWidget(self.btn_apply_options)
+        opts_layout.addStretch()
+        self.options_widget.hide()
+        layout.addWidget(self.options_widget)
+
+        # Horizontally scrollable chips container for quick column variable insertion
+        self.chips_scroll = QScrollArea()
+        self.chips_scroll.setWidgetResizable(True)
+        self.chips_scroll.setFrameShape(QScrollArea.NoFrame)
+        self.chips_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.chips_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.chips_scroll.setFixedHeight(38)
+
         self.chips_widget = QWidget()
         self.chips_layout = QHBoxLayout(self.chips_widget)
         self.chips_layout.setContentsMargins(0, 2, 0, 2)
         self.chips_layout.setSpacing(6)
         self.lbl_chips_title = QLabel(Strings.INSERT_VARIABLE_LABEL)
         self.chips_layout.addWidget(self.lbl_chips_title)
-        self.chips_widget.hide()
-        layout.addWidget(self.chips_widget)
+        self.chips_scroll.setWidget(self.chips_widget)
+        self.chips_scroll.hide()
+        layout.addWidget(self.chips_scroll)
 
         # Empty-state hint (page 0) and table (page 1)
         self.stack = QStackedWidget()
@@ -111,14 +240,56 @@ class DataPanel(QWidget):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._show_context_menu)
         self.table.horizontalHeader().sectionClicked.connect(self._on_header_clicked)
+        self.table.itemSelectionChanged.connect(self._on_table_selection_changed)
+        self.table.currentCellChanged.connect(self._on_table_selection_changed)
         self.stack.addWidget(self.table)
         layout.addWidget(self.stack)
 
         self._apply_theme_styles()
 
+    def _populate_encoding_combo(self) -> None:
+        current = self.cmb_encoding.currentData() if self.cmb_encoding.count() else None
+        blocked = self.cmb_encoding.blockSignals(True)
+        try:
+            self.cmb_encoding.clear()
+            for label, val in _CSV_ENCODINGS:
+                text = Strings.DATA_OPTION_AUTO if label == "AUTO" else label
+                self.cmb_encoding.addItem(text, val)
+            idx = self.cmb_encoding.findData(current)
+            self.cmb_encoding.setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            self.cmb_encoding.blockSignals(blocked)
+
+    def _populate_delimiter_combo(self) -> None:
+        current = self.cmb_delimiter.currentData() if self.cmb_delimiter.count() else None
+        blocked = self.cmb_delimiter.blockSignals(True)
+        try:
+            self.cmb_delimiter.clear()
+            for str_key, val in _CSV_DELIMITERS:
+                self.cmb_delimiter.addItem(getattr(Strings, str_key), val)
+            idx = self.cmb_delimiter.findData(current)
+            self.cmb_delimiter.setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            self.cmb_delimiter.blockSignals(blocked)
+
+    def _populate_status_filter_combo(self) -> None:
+        current = self._status_filter
+        blocked = self.cmb_status_filter.blockSignals(True)
+        try:
+            self.cmb_status_filter.clear()
+            for code, str_key in _STATUS_FILTER_SPECS:
+                self.cmb_status_filter.addItem(getattr(Strings, str_key), code)
+            idx = self.cmb_status_filter.findData(current)
+            self.cmb_status_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        finally:
+            self.cmb_status_filter.blockSignals(blocked)
+
     def _apply_theme_styles(self) -> None:
         t = get_theme_tokens()
         self.lbl_info.setStyleSheet(f"color: {t['text_muted']}; font-weight: 500;")
+        self.lbl_status_summary.setStyleSheet(
+            f"color: {t['text_secondary']}; font-size: 11px; font-weight: 500;"
+        )
         self.lbl_chips_title.setStyleSheet(f"font-weight: bold; color: {t['text_muted']};")
         self.lbl_empty.setStyleSheet(
             f"color: {t['text_secondary']}; font-size: 14px; padding: 16px; "
@@ -133,8 +304,17 @@ class DataPanel(QWidget):
         self.btn_export.setToolTip(Strings.EXPORT_RESULTS)
         self.lbl_chips_title.setText(Strings.INSERT_VARIABLE_LABEL)
         self.lbl_empty.setText(Strings.DATA_DROP_HINT)
+        self.lbl_sheet.setText(Strings.SHEET)
+        self.lbl_header_row.setText(Strings.HEADER_ROW)
+        self.lbl_encoding.setText(Strings.ENCODING)
+        self.lbl_delimiter.setText(Strings.DELIMITER)
+        self.btn_apply_options.setText(Strings.DATA_APPLY_OPTIONS)
+        self.lbl_status_filter.setText(Strings.DATA_STATUS_FILTER_LABEL)
+        self._populate_encoding_combo()
+        self._populate_delimiter_combo()
+        self._populate_status_filter_combo()
         self._apply_theme_styles()
-        self.set_reconnect_hint(self._reconnect_path)
+        self.set_reconnect_hint(self._reconnect_path, options=self._reconnect_options)
         if not self._current_filepath:
             self.lbl_info.setText(Strings.NO_DATA)
         else:
@@ -142,14 +322,180 @@ class DataPanel(QWidget):
         if self._headers:
             self._rebuild_chips()
             self._rebuild_table()
+        self._update_status_summary()
 
     def set_running(self, running: bool) -> None:
         """Lock the data source while a run uses it (drop, choose and reconnect)."""
         self._running = running
         self.btn_select_file.setEnabled(not running)
         self.btn_reconnect.setEnabled(not running)
+        self.cmb_sheet.setEnabled(not running)
+        self.spin_header_row.setEnabled(not running)
+        self.cmb_encoding.setEnabled(not running)
+        self.cmb_delimiter.setEnabled(not running)
+        self.btn_apply_options.setEnabled(not running)
         if not running and self._current_filepath:
             self.lbl_info.setText(self._loaded_summary())
+
+    def set_default_source_options(self, options: dict[str, object] | None) -> None:
+        """Store macro-level DataSourceConfig defaults for subsequent choose/drop loads."""
+        self._default_source_options = dict(options) if options else None
+
+    def get_data_source_options(self) -> dict[str, object]:
+        """Return currently active source reader options for macro persistence."""
+        return {
+            "sheet": self._source_sheet,
+            "header_row": self._source_header_row,
+            "encoding": self._source_encoding,
+            "delimiter": self._source_delimiter,
+        }
+
+    def _sync_source_options_ui(self, filepath: str) -> None:
+        is_xlsx = filepath.lower().endswith(".xlsx")
+        for w in (self.cmb_sheet, self.spin_header_row, self.cmb_encoding, self.cmb_delimiter):
+            w.blockSignals(True)
+        try:
+            self.lbl_sheet.setVisible(is_xlsx)
+            self.cmb_sheet.setVisible(is_xlsx)
+            self.lbl_encoding.setVisible(not is_xlsx)
+            self.cmb_encoding.setVisible(not is_xlsx)
+            self.lbl_delimiter.setVisible(not is_xlsx)
+            self.cmb_delimiter.setVisible(not is_xlsx)
+
+            if is_xlsx:
+                self.cmb_sheet.clear()
+                for s_name in self._available_sheets:
+                    self.cmb_sheet.addItem(s_name, s_name)
+                shown_sheet = self._source_sheet or self._display_sheet
+                if shown_sheet:
+                    idx = self.cmb_sheet.findData(shown_sheet)
+                    if idx >= 0:
+                        self.cmb_sheet.setCurrentIndex(idx)
+            else:
+                enc_idx = self.cmb_encoding.findData(self._source_encoding)
+                self.cmb_encoding.setCurrentIndex(enc_idx if enc_idx >= 0 else 0)
+                del_idx = self.cmb_delimiter.findData(self._source_delimiter)
+                self.cmb_delimiter.setCurrentIndex(del_idx if del_idx >= 0 else 0)
+
+            self.spin_header_row.setValue(max(1, int(self._source_header_row)))
+        finally:
+            for w in (self.cmb_sheet, self.spin_header_row, self.cmb_encoding, self.cmb_delimiter):
+                w.blockSignals(False)
+        self.options_widget.show()
+
+    def _has_non_pending_statuses(self) -> bool:
+        return any(
+            normalize_status_code(st) != "Pending" for st in self._row_statuses.values()
+        )
+
+    def _on_apply_source_options(self) -> None:
+        if self._running or not self._current_filepath:
+            return
+        is_xlsx = self._current_filepath.lower().endswith(".xlsx")
+        selected_sheet = self.cmb_sheet.currentData() if is_xlsx else None
+        if is_xlsx:
+            # Keep sheet=None (active sheet) unless user chose a non-active sheet or already had explicit sheet
+            if self._source_sheet is None and selected_sheet == self._active_sheet_name:
+                sheet: str | None = None
+            else:
+                sheet = str(selected_sheet) if selected_sheet else None
+        else:
+            sheet = None
+        header_row = int(self.spin_header_row.value())
+        encoding = None if is_xlsx else self.cmb_encoding.currentData()
+        delimiter = None if is_xlsx else self.cmb_delimiter.currentData()
+
+        if (
+            sheet == self._source_sheet
+            and header_row == self._source_header_row
+            and encoding == self._source_encoding
+            and delimiter == self._source_delimiter
+        ):
+            return
+
+        if self._has_non_pending_statuses():
+            if self.before_prompt is not None:
+                self.before_prompt()
+            reply = QMessageBox.question(
+                self,
+                Strings.DATA_RELOAD_RESET_TITLE,
+                Strings.DATA_RELOAD_RESET_MSG,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                self._sync_source_options_ui(self._current_filepath)
+                return
+
+        ok = self.load_file(
+            self._current_filepath,
+            sheet=sheet,
+            header_row=header_row,
+            encoding=encoding,
+            delimiter=delimiter,
+        )
+        if not ok:
+            self._sync_source_options_ui(self._current_filepath)
+
+    def _load_file_with_macro_defaults(self, filepath: str) -> bool:
+        """Apply macro's saved same-type data options when choosing or dropping a file."""
+        opts = self._default_source_options
+        if not opts:
+            return self.load_file(filepath)
+        is_xlsx = filepath.lower().endswith(".xlsx")
+        saved_type = str(opts.get("type") or ("xlsx" if is_xlsx else "csv")).lower()
+        if (is_xlsx and saved_type != "xlsx") or (not is_xlsx and saved_type != "csv"):
+            return self.load_file(filepath)
+
+        header_row = max(1, int(opts.get("header_row") or 1))
+        use_sheet: str | None = None
+        encoding: str | None = None
+        delimiter: str | None = None
+        if is_xlsx:
+            saved_sheet = str(opts["sheet"]) if opts.get("sheet") else None
+            if saved_sheet:
+                try:
+                    sheets, _ = get_excel_sheet_info(filepath)
+                    if saved_sheet in sheets:
+                        use_sheet = saved_sheet
+                except Exception:
+                    use_sheet = None
+        else:
+            encoding = str(opts["encoding"]) if opts.get("encoding") else None
+            delimiter = str(opts["delimiter"]) if opts.get("delimiter") else None
+
+        using_saved_options = bool(use_sheet or header_row != 1 or encoding or delimiter)
+        if not using_saved_options:
+            return self.load_file(filepath)
+
+        if self.load_file(
+            filepath,
+            sheet=use_sheet,
+            header_row=header_row,
+            encoding=encoding,
+            delimiter=delimiter,
+            show_error=False,
+        ):
+            return True
+
+        err = self._last_load_error
+        if isinstance(err, PermissionError):
+            return False
+        if self.before_prompt is not None:
+            self.before_prompt()
+        reply = QMessageBox.question(
+            self,
+            Strings.DATA_LOAD_ERROR_TITLE,
+            Strings.DATA_LOAD_RETRY_DEFAULTS_MSG.format(
+                file=os.path.basename(filepath),
+                error=err,
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            return self.load_file(filepath)
+        return False
 
     def _on_choose_file(self) -> None:
         if self._running:
@@ -164,14 +510,34 @@ class DataPanel(QWidget):
             "Data Files (*.xlsx *.csv);;Excel Files (*.xlsx);;CSV Files (*.csv)",
         )
         if path:
-            self.load_file(path)
+            self._load_file_with_macro_defaults(path)
 
-    def load_file(self, filepath: str) -> bool:
+    def load_file(
+        self,
+        filepath: str,
+        *,
+        sheet: str | None = None,
+        header_row: int = 1,
+        encoding: str | None = None,
+        delimiter: str | None = None,
+        show_error: bool = True,
+    ) -> bool:
         """Load xlsx or csv file into table. A failure keeps the previous data."""
+        self._last_load_error = None
         name = os.path.basename(filepath)
         try:
-            headers, rows, row_nums = read_data_file(filepath)
+            is_xlsx = filepath.lower().endswith(".xlsx")
+            sheets, active_sheet = get_excel_sheet_info(filepath) if is_xlsx else ([], None)
+            effective_sheet = sheet if sheet else active_sheet
+            headers, rows, row_nums = read_data_file(
+                filepath,
+                sheet=effective_sheet,
+                header_row=header_row,
+                encoding=encoding,
+                delimiter=delimiter,
+            )
         except Exception as e:
+            self._last_load_error = e
             if isinstance(e, PermissionError):
                 message = Strings.DATA_LOAD_PERMISSION_ERROR.format(file=name)
             else:
@@ -182,12 +548,22 @@ class DataPanel(QWidget):
                     file=os.path.basename(self._current_filepath)
                 )
             self.lbl_info.setText(status)
-            if self.before_prompt is not None:
-                self.before_prompt()
-            QMessageBox.warning(self, Strings.DATA_LOAD_ERROR_TITLE, message)
+            if show_error or isinstance(e, PermissionError):
+                if self.before_prompt is not None:
+                    self.before_prompt()
+                QMessageBox.warning(self, Strings.DATA_LOAD_ERROR_TITLE, message)
             return False
 
         self._current_filepath = filepath
+        self._available_sheets = sheets
+        self._active_sheet_name = active_sheet
+        self._display_sheet = effective_sheet
+        # Persist explicit sheet selection only; leave None when using workbook's active sheet
+        self._source_sheet = sheet if (is_xlsx and sheet) else None
+        self._source_header_row = max(1, int(header_row))
+        self._source_encoding = encoding
+        self._source_delimiter = delimiter
+        self._hidden_selected_row_number = None
         self._headers = headers
         self._rows = rows
         self._row_numbers = row_nums
@@ -195,10 +571,15 @@ class DataPanel(QWidget):
         self._row_details.clear()
         self.btn_export.setEnabled(len(rows) > 0)
 
+        self._sync_source_options_ui(filepath)
         self._rebuild_table()
         self._rebuild_chips()
         self.set_reconnect_hint(None)
         self.lbl_info.setText(self._loaded_summary())
+        self.lbl_status_summary.show()
+        self.lbl_status_filter.show()
+        self.cmb_status_filter.show()
+        self._update_status_summary()
         self.data_loaded.emit(filepath, headers, rows, self._row_numbers)
         return True
 
@@ -209,9 +590,15 @@ class DataPanel(QWidget):
             cols=len(self._headers),
         )
 
-    def set_reconnect_hint(self, filepath: str | None) -> None:
+    def set_reconnect_hint(
+        self,
+        filepath: str | None,
+        *,
+        options: dict[str, object] | None = None,
+    ) -> None:
         """Offer a one-click reconnect to the last data file; never loads silently."""
         self._reconnect_path = filepath
+        self._reconnect_options = dict(options) if options else None
         if filepath and not self._current_filepath and os.path.isfile(filepath):
             self.btn_reconnect.setText(
                 Strings.DATA_RECONNECT.format(file=os.path.basename(filepath))
@@ -225,7 +612,14 @@ class DataPanel(QWidget):
         if self._running:
             return
         if self._reconnect_path:
-            self.load_file(self._reconnect_path)
+            opts = self._reconnect_options or {}
+            self.load_file(
+                self._reconnect_path,
+                sheet=str(opts["sheet"]) if opts.get("sheet") else None,
+                header_row=int(opts.get("header_row") or 1),
+                encoding=str(opts["encoding"]) if opts.get("encoding") else None,
+                delimiter=str(opts["delimiter"]) if opts.get("delimiter") else None,
+            )
 
     @staticmethod
     def _dropped_data_file(event: QDragEnterEvent | QDropEvent) -> str | None:
@@ -255,10 +649,10 @@ class DataPanel(QWidget):
             event.ignore()
             return
         event.acceptProposedAction()
-        self.load_file(path)
+        self._load_file_with_macro_defaults(path)
 
     def _rebuild_chips(self) -> None:
-        """Create clickable chip buttons for each column header."""
+        """Create clickable chip buttons for each column header inside a horizontal scroll area."""
         t = get_theme_tokens()
         while self.chips_layout.count() > 1:
             item = self.chips_layout.takeAt(1)
@@ -275,7 +669,7 @@ class DataPanel(QWidget):
             btn.setToolTip(
                 Strings.Tooltips.card(
                     f"{{{header}}}",
-                    f"Click to insert {{{header}}} variable into the active text field.",
+                    Strings.DATA_CHIP_TOOLTIP.format(column=header),
                 )
             )
             btn.clicked.connect(lambda _, h=header: self.insert_variable_requested.emit(f"{{{h}}}"))
@@ -283,10 +677,11 @@ class DataPanel(QWidget):
 
         self.chips_layout.addStretch()
         self.chips_widget.show()
+        self.chips_scroll.show()
 
     def _rebuild_table(self) -> None:
         self.table.clear()
-        col_names = ["Row", "Status"] + self._headers
+        col_names = [Strings.DATA_COL_ROW, Strings.DATA_COL_STATUS] + self._headers
         self.table.setColumnCount(len(col_names))
         self.table.setHorizontalHeaderLabels(col_names)
         self.table.setRowCount(len(self._rows))
@@ -311,7 +706,93 @@ class DataPanel(QWidget):
 
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self._apply_status_filter()
         self.stack.setCurrentWidget(self.table)
+
+    def _on_table_selection_changed(self, *_args: object) -> None:
+        cur_row = self.table.currentRow()
+        if 0 <= cur_row < len(self._row_numbers) and not self.table.isRowHidden(cur_row):
+            self._hidden_selected_row_number = None
+
+    def _clear_hidden_selection(self) -> None:
+        cur_row = self.table.currentRow()
+        if 0 <= cur_row < len(self._row_numbers) and self.table.isRowHidden(cur_row):
+            self._hidden_selected_row_number = self._row_numbers[cur_row]
+            self.table.clearSelection()
+            self.table.setCurrentCell(-1, -1)
+
+    def _restore_hidden_selection_if_visible(self) -> None:
+        if self._hidden_selected_row_number is None or self.table.currentRow() >= 0:
+            return
+        for idx, r_num in enumerate(self._row_numbers):
+            if r_num == self._hidden_selected_row_number:
+                if not self.table.isRowHidden(idx):
+                    self.table.setCurrentCell(idx, 0)
+                    self._hidden_selected_row_number = None
+                break
+
+    def has_visible_rows(self) -> bool:
+        """Return True when at least one data row is visible under the current filter."""
+        return any(not self.table.isRowHidden(idx) for idx in range(len(self._rows)))
+
+    def _on_status_filter_changed(self) -> None:
+        self._status_filter = str(self.cmb_status_filter.currentData() or "all")
+        self._apply_status_filter()
+        if self._status_filter == "all":
+            self._hidden_selected_row_number = None
+
+    def _row_matches_filter(self, canonical_status: str) -> bool:
+        mode = self._status_filter
+        if mode == "all":
+            return True
+        if mode == "failed":
+            return canonical_status == "Failed"
+        if mode == "done":
+            return canonical_status == "Done"
+        if mode == "skipped":
+            return canonical_status == "Skipped"
+        if mode == "incomplete":
+            return canonical_status not in ("Done", "Skipped")
+        return True
+
+    def _apply_status_filter(self) -> None:
+        for idx, r_num in enumerate(self._row_numbers):
+            canonical = normalize_status_code(self._row_statuses.get(r_num, "Pending"))
+            self.table.setRowHidden(idx, not self._row_matches_filter(canonical))
+        self._clear_hidden_selection()
+        self._restore_hidden_selection_if_visible()
+
+    def get_selected_visible_row_index(self) -> int | None:
+        """Return currently selected visible table row index, or None if hidden/unavailable."""
+        cur_row = self.table.currentRow()
+        if 0 <= cur_row < len(self._rows) and not self.table.isRowHidden(cur_row):
+            return cur_row
+        if self._hidden_selected_row_number is not None:
+            return None
+        for idx in range(len(self._rows)):
+            if not self.table.isRowHidden(idx):
+                return idx
+        return None
+
+    def _update_status_summary(self) -> None:
+        if not self._row_numbers:
+            self.lbl_status_summary.setText("")
+            return
+        counts = {"Done": 0, "Failed": 0, "Pending": 0, "Skipped": 0}
+        for r_num in self._row_numbers:
+            st = normalize_status_code(self._row_statuses.get(r_num, "Pending"))
+            if st in counts:
+                counts[st] += 1
+            else:
+                counts["Pending"] += 1
+        self.lbl_status_summary.setText(
+            Strings.DATA_STATUS_SUMMARY.format(
+                done=counts["Done"],
+                failed=counts["Failed"],
+                pending=counts["Pending"],
+                skipped=counts["Skipped"],
+            )
+        )
 
     def get_failed_row_numbers(self) -> list[int]:
         """Return list of row numbers whose current canonical status is 'Failed'."""
@@ -361,7 +842,11 @@ class DataPanel(QWidget):
                     item.setText(display_text)
                     item.setData(Qt.ItemDataRole.UserRole, canonical)
                     self._apply_status_style(item, canonical)
+                self.table.setRowHidden(idx, not self._row_matches_filter(canonical))
+                self._clear_hidden_selection()
+                self._restore_hidden_selection_if_visible()
                 break
+        self._update_status_summary()
 
     def record_row_detail(
         self,
@@ -403,11 +888,14 @@ class DataPanel(QWidget):
         """Reset all row statuses back to blank / Pending."""
         self._row_statuses.clear()
         self._row_details.clear()
+        self._hidden_selected_row_number = None
         for idx in range(len(self._row_numbers)):
             item = self.table.item(idx, 1)
             if item:
                 item.setText("")
                 item.setData(Qt.ItemDataRole.UserRole, "Pending")
+        self._apply_status_filter()
+        self._update_status_summary()
 
     def export_results(self, output_filepath: str | None = None) -> str:
         """Export current execution results to a new Excel file. Returns saved path."""

@@ -372,6 +372,7 @@ class MainWindow(QMainWindow):
         self.action_tree.request_group_actions.connect(self._on_request_group_actions)
         self.action_tree.request_ungroup_action.connect(self._on_request_ungroup_action)
         self.action_tree.request_reorder_action.connect(self._on_request_reorder_action)
+        self.action_tree.request_toggle_enabled.connect(self._on_request_toggle_enabled)
         self.action_tree.macro_modified.connect(self._on_tree_macro_modified)
         tree_layout.addWidget(self.action_tree)
 
@@ -446,6 +447,7 @@ class MainWindow(QMainWindow):
 
         # Right Column: Properties Panel (Full-height vertical inspector)
         self.prop_panel = PropertiesPanel()
+        self.prop_panel.set_package_dir(self._package_dir)
         self.prop_panel.before_prompt = self._cancel_step_test
         self.prop_panel.property_changed.connect(self._on_property_changed)
         self.prop_panel.request_pick.connect(self._trigger_pick_overlay)
@@ -523,11 +525,22 @@ class MainWindow(QMainWindow):
         self.btn_add_more.setMenu(menu)
 
     def _setup_shortcuts(self) -> None:
-        # Ctrl+S Save
+        # Ctrl+S Save / Ctrl+Shift+S Save As
         act_save = QAction("Save", self)
         act_save.setShortcut(QKeySequence.Save)
         act_save.triggered.connect(self.save_current_macro)
         self.addAction(act_save)
+
+        act_save_as = QAction("Save As", self)
+        act_save_as.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        act_save_as.triggered.connect(self.save_current_macro_as)
+        self.addAction(act_save_as)
+
+        # F1 Keyboard Shortcuts
+        act_shortcuts = QAction("Keyboard Shortcuts", self)
+        act_shortcuts.setShortcut(QKeySequence("F1"))
+        act_shortcuts.triggered.connect(self._open_shortcuts_dialog)
+        self.addAction(act_shortcuts)
 
         # Ctrl+Z Undo / Ctrl+Y Redo
         act_undo = QAction("Undo", self)
@@ -678,6 +691,15 @@ class MainWindow(QMainWindow):
     def save_current_macro(self) -> bool:
         return self._doc_ctrl.save_current_macro()
 
+    def save_current_macro_as(self) -> bool:
+        return self._doc_ctrl.save_current_macro_as()
+
+    def _import_macro_file(self) -> str | None:
+        return self._doc_ctrl.import_macro_file()
+
+    def _export_macro_file(self) -> bool:
+        return self._doc_ctrl.export_macro_file()
+
     def _collect_package_images(
         self, actions: list[ActionItem], image_files: dict[str, bytes]
     ) -> None:
@@ -776,6 +798,9 @@ class MainWindow(QMainWindow):
 
     def _on_delete_action(self) -> None:
         self._edit_ctrl.on_delete_action()
+
+    def _on_request_toggle_enabled(self, actions: list[ActionItem]) -> None:
+        self._edit_ctrl.on_request_toggle_enabled(actions)
 
     def _on_data_loaded(
         self,
@@ -1052,41 +1077,26 @@ class MainWindow(QMainWindow):
 
     def _setup_menu_bar(self) -> None:
         """Setup application menu bar."""
-        menubar = self.menuBar()
-        menubar.clear()
+        from stepwise.ui.help_dialogs import build_main_menu_bar
 
-        # Macro / Edit Menu
-        menu_macro = menubar.addMenu(Strings.MENU_MACRO)
+        build_main_menu_bar(self)
 
-        act_props = menu_macro.addAction(Strings.MACRO_PROPS_MENU)
-        act_props.triggered.connect(self._open_macro_properties)
+    def _open_about_dialog(self) -> None:
+        from stepwise.ui.help_dialogs import AboutDialog
 
-        menu_macro.addSeparator()
+        self._cancel_step_test()
+        AboutDialog(on_check_updates=self._check_updates_interactive, parent=self).exec()
 
-        act_undo = menu_macro.addAction(f"↶ {Strings.UNDO} (Ctrl+Z)")
-        act_undo.triggered.connect(self._undo_edit)
+    def _open_shortcuts_dialog(self) -> None:
+        from stepwise.ui.help_dialogs import ShortcutsDialog
 
-        act_redo = menu_macro.addAction(f"↷ {Strings.REDO} (Ctrl+Y)")
-        act_redo.triggered.connect(self._redo_edit)
+        self._cancel_step_test()
+        ShortcutsDialog(parent=self).exec()
 
-        # Help Menu
-        menu_help = menubar.addMenu(Strings.MENU_HELP)
+    def _open_user_manual(self) -> None:
+        from stepwise.ui.help_dialogs import open_user_manual_with_fallback
 
-        act_update = menu_help.addAction(Strings.UPDATE_CHECK_MENU)
-        act_update.triggered.connect(self._check_updates_interactive)
-
-        menu_help.addSeparator()
-
-        act_settings = menu_help.addAction(Strings.OPEN_SETTINGS_FOLDER)
-        act_settings.triggered.connect(self._open_settings_folder)
-
-        act_results = menu_help.addAction(Strings.OPEN_RESULTS_FOLDER)
-        act_results.triggered.connect(self._open_results_folder)
-
-        menu_help.addSeparator()
-
-        act_about = menu_help.addAction(Strings.MENU_ABOUT)
-        act_about.triggered.connect(self._open_settings)
+        open_user_manual_with_fallback(self, get_current_language())
 
     def _open_settings_folder(self) -> None:
         from stepwise.core.app_paths import user_settings_directory
