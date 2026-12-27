@@ -84,7 +84,7 @@ def save_failure_screenshot(
         filename = f"{run_id}_{row_str}_{step_str}.png"
         filepath = os.path.join(screenshots_dir, filename)
 
-        frame = capture_screen(check_black_screen=False)
+        frame = capture_screen(check_black_screen=False, monitor_index=0)
         ext = os.path.splitext(filepath)[1]
         ok, encoded = cv2.imencode(ext, frame)
         if ok:
@@ -185,9 +185,6 @@ def run_macro(
     if cbs.on_run_started:
         cbs.on_run_started(run_id, len(target_rows))
 
-    if countdown_seconds > 0:
-        ctrl.wait(countdown_seconds)
-
     done_count = 0
     failed_count = 0
     failed_row_numbers: list[int] = []
@@ -209,128 +206,131 @@ def run_macro(
             interval_seconds=jiggler_interval_seconds,
             should_pulse=lambda: not ctrl.is_paused() and not ctrl.is_stopped(),
         ),
-        scoped_clipboard_session(),
     ):
         try:
-            # 1. SETUP SECTION (Runs once)
-            if not skip_setup and setup_items:
-                for item in setup_items:
+            if countdown_seconds > 0:
+                ctrl.wait(countdown_seconds)
+
+            with scoped_clipboard_session():
+                # 1. SETUP SECTION (Runs once)
+                if not skip_setup and setup_items:
+                    for item in setup_items:
+                        ctrl.check_abort()
+                        step_id = _get_val(item, "id", "")
+                        step_note = _get_val(item, "note", "")
+                        if cbs.on_step_started:
+                            cbs.on_step_started(step_id, step_note)
+
+                        execute_action(
+                            item,
+                            row_data={},
+                            controller=ctrl,
+                            speed=speed,
+                            default_wait_before=default_wait_before,
+                            default_confidence=default_confidence,
+                            package_dir=package_dir,
+                            row_number=None,
+                            poll_interval=default_poll_interval,
+                        )
+
+                        if cbs.on_step_finished:
+                            cbs.on_step_finished(step_id, step_note)
+
+                # 2. PER-ROW SECTION (Iterates through rows)
+                for offset, row in enumerate(target_rows):
                     ctrl.check_abort()
-                    step_id = _get_val(item, "id", "")
-                    step_note = _get_val(item, "note", "")
-                    if cbs.on_step_started:
-                        cbs.on_step_started(step_id, step_note)
+                    row_num = target_row_numbers[offset]
+                    last_row_num = row_num
+                    current_row_started_at = datetime.now().isoformat()
+                    current_row_start_time = time.time()
+                    current_row_hash = compute_row_hash(row)
+                    current_row_active = True
 
-                    execute_action(
-                        item,
-                        row_data={},
-                        controller=ctrl,
-                        speed=speed,
-                        default_wait_before=default_wait_before,
-                        default_confidence=default_confidence,
-                        package_dir=package_dir,
-                        row_number=None,
-                        poll_interval=default_poll_interval,
+                    _append_result(
+                        res_mgr,
+                        RowResultRecord(
+                            run_id=run_id,
+                            row_number=row_num,
+                            row_hash=current_row_hash,
+                            status="Running",
+                            started_at=current_row_started_at,
+                            macro_name=macro_name,
+                            speed=speed.value,
+                        ),
                     )
 
-                    if cbs.on_step_finished:
-                        cbs.on_step_finished(step_id, step_note)
+                    if cbs.on_row_started:
+                        cbs.on_row_started(row_num, row)
 
-            # 2. PER-ROW SECTION (Iterates through rows)
-            for offset, row in enumerate(target_rows):
-                ctrl.check_abort()
-                row_num = target_row_numbers[offset]
-                last_row_num = row_num
-                current_row_started_at = datetime.now().isoformat()
-                current_row_start_time = time.time()
-                current_row_hash = compute_row_hash(row)
-                current_row_active = True
+                    for item in per_row_items:
+                        ctrl.check_abort(row_num)
+                        step_id = _get_val(item, "id", "")
+                        step_note = _get_val(item, "note", "")
+                        if cbs.on_step_started:
+                            cbs.on_step_started(step_id, step_note)
 
-                _append_result(
-                    res_mgr,
-                    RowResultRecord(
-                        run_id=run_id,
-                        row_number=row_num,
-                        row_hash=current_row_hash,
-                        status="Running",
-                        started_at=current_row_started_at,
-                        macro_name=macro_name,
-                        speed=speed.value,
-                    ),
-                )
+                        execute_action(
+                            item,
+                            row_data=row,
+                            controller=ctrl,
+                            speed=speed,
+                            default_wait_before=default_wait_before,
+                            default_confidence=default_confidence,
+                            package_dir=package_dir,
+                            row_number=row_num,
+                            poll_interval=default_poll_interval,
+                        )
 
-                if cbs.on_row_started:
-                    cbs.on_row_started(row_num, row)
+                        if cbs.on_step_finished:
+                            cbs.on_step_finished(step_id, step_note)
 
-                for item in per_row_items:
-                    ctrl.check_abort(row_num)
-                    step_id = _get_val(item, "id", "")
-                    step_note = _get_val(item, "note", "")
-                    if cbs.on_step_started:
-                        cbs.on_step_started(step_id, step_note)
-
-                    execute_action(
-                        item,
-                        row_data=row,
-                        controller=ctrl,
-                        speed=speed,
-                        default_wait_before=default_wait_before,
-                        default_confidence=default_confidence,
-                        package_dir=package_dir,
-                        row_number=row_num,
-                        poll_interval=default_poll_interval,
+                    done_count += 1
+                    current_row_active = False
+                    row_dur = round(time.time() - current_row_start_time, 2)
+                    _append_result(
+                        res_mgr,
+                        RowResultRecord(
+                            run_id=run_id,
+                            row_number=row_num,
+                            row_hash=current_row_hash,
+                            status="Done",
+                            started_at=current_row_started_at,
+                            finished_at=datetime.now().isoformat(),
+                            duration_sec=str(row_dur),
+                            macro_name=macro_name,
+                            speed=speed.value,
+                        ),
                     )
 
-                    if cbs.on_step_finished:
-                        cbs.on_step_finished(step_id, step_note)
+                    if cbs.on_row_finished:
+                        cbs.on_row_finished(row_num, "Done")
 
-                done_count += 1
-                current_row_active = False
-                row_dur = round(time.time() - current_row_start_time, 2)
-                _append_result(
-                    res_mgr,
-                    RowResultRecord(
-                        run_id=run_id,
-                        row_number=row_num,
-                        row_hash=current_row_hash,
-                        status="Done",
-                        started_at=current_row_started_at,
-                        finished_at=datetime.now().isoformat(),
-                        duration_sec=str(row_dur),
-                        macro_name=macro_name,
-                        speed=speed.value,
-                    ),
-                )
+                    if run_1_row:
+                        break
 
-                if cbs.on_row_finished:
-                    cbs.on_row_finished(row_num, "Done")
+                # 3. CLEANUP SECTION (Runs once at the end if not run_1_row)
+                if not run_1_row and not skip_cleanup and cleanup_items:
+                    for item in cleanup_items:
+                        ctrl.check_abort()
+                        step_id = _get_val(item, "id", "")
+                        step_note = _get_val(item, "note", "")
+                        if cbs.on_step_started:
+                            cbs.on_step_started(step_id, step_note)
 
-                if run_1_row:
-                    break
+                        execute_action(
+                            item,
+                            row_data={},
+                            controller=ctrl,
+                            speed=speed,
+                            default_wait_before=default_wait_before,
+                            default_confidence=default_confidence,
+                            package_dir=package_dir,
+                            row_number=None,
+                            poll_interval=default_poll_interval,
+                        )
 
-            # 3. CLEANUP SECTION (Runs once at the end if not run_1_row)
-            if not run_1_row and not skip_cleanup and cleanup_items:
-                for item in cleanup_items:
-                    ctrl.check_abort()
-                    step_id = _get_val(item, "id", "")
-                    step_note = _get_val(item, "note", "")
-                    if cbs.on_step_started:
-                        cbs.on_step_started(step_id, step_note)
-
-                    execute_action(
-                        item,
-                        row_data={},
-                        controller=ctrl,
-                        speed=speed,
-                        default_wait_before=default_wait_before,
-                        default_confidence=default_confidence,
-                        package_dir=package_dir,
-                        row_number=None,
-                        poll_interval=default_poll_interval,
-                    )
-
-                    if cbs.on_step_finished:
-                        cbs.on_step_finished(step_id, step_note)
+                        if cbs.on_step_finished:
+                            cbs.on_step_finished(step_id, step_note)
 
         except AbortRequested:
             is_interrupted = True

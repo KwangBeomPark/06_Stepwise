@@ -472,7 +472,9 @@ class Strings:
     )
     ISSUE_MULTI_MONITOR = "Multiple monitors detected ({count})."
     ISSUE_MULTI_MONITOR_DETAILS = (
-        "Stepwise operates on the primary display. Ensure the target app is on the primary monitor."
+        "Without a search region, image clicks and waits search the primary monitor only "
+        "(wait-until-gone and failure screenshots cover all monitors). "
+        "Use F9 to capture a region on another monitor."
     )
     ISSUE_NO_VERIFY = "No Verify images found in the Per Row section."
     ISSUE_NO_VERIFY_DETAILS = (
@@ -605,8 +607,9 @@ class Strings:
     IMG_CONFIDENCE_DEFAULT = "Macro default"
     IMG_OFFSET_LABEL = "Click Offset (X, Y):"
     IMG_REGION_LABEL = "Search Region:"
-    IMG_REGION_FULL = "Full screen"
-    IMG_REGION_CLEAR = "Reset to Full"
+    IMG_REGION_FULL = "Primary monitor"
+    IMG_REGION_ALL_MONITORS = "All monitors (full virtual desktop)"
+    IMG_REGION_CLEAR = "Reset region"
     IMG_AFTER_FOUND_LABEL = "Wait After Found (s):"
     IMG_STABLE_FOR_LABEL = "Stable For (s):"
     IMG_APPEAR_GRACE_LABEL = "Appear Grace (s):"
@@ -824,6 +827,11 @@ class Strings:
     EXPORT_SAME_FILE_BLOCKED = (
         "Cannot export over the currently open macro file. Choose a different path or use Save."
     )
+    SWM_ONLY_SAVE_MSG = (
+        "Please save using the .swm Stepwise package format so images stay bundled safely "
+        "without overwriting other files."
+    )
+    SWM_OVERWRITE_CONFIRM_MSG = '"{name}" already exists.\nOverwrite this file?'
     TEST_1_ROW_NO_VISIBLE = "No visible row matches the current status filter."
     TEST_1_ROW_SELECT_ROW = "Select a visible row in the data table to test."
 
@@ -1475,7 +1483,10 @@ _KO_STRINGS: dict[str, str] = {
     "ISSUE_SCREEN_MISMATCH": "화면이 녹화 당시와 다릅니다: 녹화 {recorded}, 현재 {current}.",
     "ISSUE_SCREEN_MISMATCH_DETAILS": "화면 차이로 좌표 클릭이나 이미지 찾기가 실패할 수 있습니다.",
     "ISSUE_MULTI_MONITOR": "모니터가 {count}대 연결되어 있습니다.",
-    "ISSUE_MULTI_MONITOR_DETAILS": "Stepwise는 주 모니터에서 동작합니다. 대상 프로그램을 주 모니터에 두세요.",
+    "ISSUE_MULTI_MONITOR_DETAILS": (
+        "검색 영역을 지정하지 않으면 이미지 클릭·대기는 주 모니터에서만 찾습니다"
+        "(사라짐 대기와 실패 스크린샷은 모든 모니터 지원). 보조 모니터 대상은 F9로 영역을 캡처해 지정하세요."
+    ),
     "ISSUE_NO_VERIFY": "② 반복 구간에 Verify(결과 확인) 이미지가 없습니다.",
     "ISSUE_NO_VERIFY_DETAILS": "저장 버튼 등 중요한 단계에 Verify 이미지를 추가하면 조용한 실패를 막을 수 있습니다.",
     "ISSUE_PREVIOUS_FAILURES": "이전 실행에서 실패/중단된 줄이 {count}개 남아 있습니다.",
@@ -1588,8 +1599,9 @@ _KO_STRINGS: dict[str, str] = {
     "IMG_CONFIDENCE_DEFAULT": "매크로 기본값",
     "IMG_OFFSET_LABEL": "클릭 오프셋 (X, Y):",
     "IMG_REGION_LABEL": "탐색 영역:",
-    "IMG_REGION_FULL": "전체 화면",
-    "IMG_REGION_CLEAR": "전체 화면으로 초기화",
+    "IMG_REGION_FULL": "주 모니터 전체",
+    "IMG_REGION_ALL_MONITORS": "모든 모니터 (전체 화면)",
+    "IMG_REGION_CLEAR": "영역 초기화",
     "IMG_AFTER_FOUND_LABEL": "찾은 후 대기 (초):",
     "IMG_STABLE_FOR_LABEL": "유지 확인 시간 (초):",
     "IMG_APPEAR_GRACE_LABEL": "출현 대기 유예 (초):",
@@ -1797,6 +1809,10 @@ _KO_STRINGS: dict[str, str] = {
     "EXPORT_SAME_FILE_BLOCKED": (
         "현재 열려 있는 매크로 파일에는 내보낼 수 없습니다. 다른 경로를 선택하거나 저장을 사용하세요."
     ),
+    "SWM_ONLY_SAVE_MSG": (
+        "이미지가 다른 파일과 충돌하지 않도록 .swm 패키지 형식으로 저장해 주세요."
+    ),
+    "SWM_OVERWRITE_CONFIRM_MSG": '"{name}" 파일이 이미 있습니다.\n덮어쓸까요?',
     "TEST_1_ROW_NO_VISIBLE": "현재 상태 필터에 표시된 행이 없습니다.",
     "TEST_1_ROW_SELECT_ROW": "테스트할 행을 데이터 표에서 선택하세요.",
     "TREE_EXPAND_ALL": "펼치기",

@@ -124,6 +124,50 @@ def list_monitors() -> list[dict[str, int]]:
     ]
 
 
+def _select_primary_monitor(monitors: Sequence[dict[str, int]]) -> dict[str, int]:
+    """Select the Windows primary monitor from mss.monitors regardless of enumeration order."""
+    physical = monitors[1:] if len(monitors) > 1 else monitors
+    for m in physical:
+        if m.get("is_primary") is True:
+            return m
+    for m in physical:
+        if int(m.get("left", 1)) == 0 and int(m.get("top", 1)) == 0:
+            return m
+    return monitors[1] if len(monitors) > 1 else monitors[0]
+
+
+def _is_pitch_black(arr: np.ndarray) -> bool:
+    """Check whether RGB pixels (excluding alpha) are uniformly pitch black."""
+    if arr.size == 0:
+        return False
+    rgb = arr[..., :3] if arr.ndim == 3 and arr.shape[2] >= 3 else arr
+    return float(np.mean(rgb)) < 1.0 and float(np.std(rgb)) < 0.5
+
+
+def _check_frame_not_black(
+    frame: np.ndarray,
+    bbox: dict[str, int],
+    primary: dict[str, int] | None = None,
+) -> None:
+    """Raise ScreenUnavailableError if captured buffer (or primary slice in full grab) is pitch black."""
+    if _is_pitch_black(frame):
+        raise ScreenUnavailableError(
+            "Screen is pitch black (session may be locked, minimized, or disconnected)."
+        )
+    if primary is not None:
+        rel_x = int(primary["left"]) - int(bbox["left"])
+        rel_y = int(primary["top"]) - int(bbox["top"])
+        px1 = max(0, rel_x)
+        py1 = max(0, rel_y)
+        px2 = min(frame.shape[1], rel_x + int(primary["width"]))
+        py2 = min(frame.shape[0], rel_y + int(primary["height"]))
+        if px2 > px1 and py2 > py1:
+            if _is_pitch_black(frame[py1:py2, px1:px2]):
+                raise ScreenUnavailableError(
+                    "Primary monitor is pitch black (session may be locked, minimized, or disconnected)."
+                )
+
+
 def capture_screen(
     region: Sequence[int] | None = None,
     check_black_screen: bool = True,
@@ -141,7 +185,8 @@ def capture_screen(
         mss_cls = getattr(mss, "MSS", mss.mss)
         with mss_cls() as sct:
             monitors = sct.monitors
-            primary = monitors[1] if len(monitors) > 1 else monitors[0]
+            primary = _select_primary_monitor(monitors)
+            check_primary_slice = False
 
             if region is not None:
                 rx, ry, rw, rh = region
@@ -153,6 +198,7 @@ def capture_screen(
                 }
             elif monitor_index is not None and 0 <= monitor_index < len(monitors):
                 bbox = monitors[monitor_index]
+                check_primary_slice = monitor_index == 0 and len(monitors) > 1
             else:
                 bbox = primary
 
@@ -160,15 +206,42 @@ def capture_screen(
             frame = np.array(raw, dtype=np.uint8)
 
             if check_black_screen:
-                # Detect pitch black / blank buffer (e.g. locked session)
-                mean_lum = float(np.mean(frame))
-                std_lum = float(np.std(frame))
-                if mean_lum < 1.0 and std_lum < 0.5:
-                    raise ScreenUnavailableError(
-                        "Screen is pitch black (session may be locked, minimized, or disconnected)."
-                    )
+                if region is not None:
+                    # A small region may legitimately sit over a dark background; confirm
+                    # against the primary monitor before reporting a locked/black session.
+                    if _is_pitch_black(frame):
+                        primary_frame = np.array(sct.grab(primary), dtype=np.uint8)
+                        if _is_pitch_black(primary_frame):
+                            raise ScreenUnavailableError(
+                                "Screen is pitch black (session may be locked, minimized, or disconnected)."
+                            )
+                else:
+                    _check_frame_not_black(frame, bbox, primary if check_primary_slice else None)
 
             return frame
+    except ScreenUnavailableError:
+        raise
+    except Exception as e:
+        raise ScreenUnavailableError(
+            f"Screen capture failed (session may be disconnected or desktop is non-interactive): {e}"
+        ) from e
+
+
+def capture_virtual_screen(check_black_screen: bool = True) -> tuple[np.ndarray, int, int]:
+    """Capture the full virtual desktop across all monitors and return (frame, origin_x, origin_y)."""
+    try:
+        mss_cls = getattr(mss, "MSS", mss.mss)
+        with mss_cls() as sct:
+            monitors = sct.monitors
+            bbox = monitors[0]
+            primary = _select_primary_monitor(monitors) if len(monitors) > 1 else None
+            raw = sct.grab(bbox)
+            frame = np.array(raw, dtype=np.uint8)
+
+            if check_black_screen:
+                _check_frame_not_black(frame, bbox, primary)
+
+            return frame, int(bbox["left"]), int(bbox["top"])
     except ScreenUnavailableError:
         raise
     except Exception as e:

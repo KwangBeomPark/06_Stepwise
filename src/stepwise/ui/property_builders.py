@@ -424,12 +424,17 @@ def build_image_action_editor(
     panel.spin_confidence.valueChanged.connect(_on_conf_changed)
     adv_layout.addRow(Strings.IMG_CONFIDENCE_LABEL, panel.spin_confidence)
 
-    # Region summary + Reset to Full button
+    # Region summary + Reset region button
     h_region = QHBoxLayout()
+    default_region_label = (
+        Strings.IMG_REGION_ALL_MONITORS
+        if action.type == "wait_image_gone"
+        else Strings.IMG_REGION_FULL
+    )
     region_text = (
         f"[{action.region[0]}, {action.region[1]}, {action.region[2]}x{action.region[3]}]"
         if action.region and len(action.region) == 4
-        else Strings.IMG_REGION_FULL
+        else default_region_label
     )
     panel.lbl_img_region = QLabel(region_text)
     btn_clear_region = QPushButton(Strings.IMG_REGION_CLEAR)
@@ -437,7 +442,7 @@ def build_image_action_editor(
 
     def _on_clear_region() -> None:
         action.region = None
-        panel.lbl_img_region.setText(Strings.IMG_REGION_FULL)
+        panel.lbl_img_region.setText(default_region_label)
         btn_clear_region.setEnabled(False)
         panel.property_changed.emit()
 

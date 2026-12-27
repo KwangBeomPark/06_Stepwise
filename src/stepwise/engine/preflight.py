@@ -324,7 +324,11 @@ def run_preflight_checks(
             PreflightIssue(
                 level="WARNING",
                 message=f"Multiple monitors detected ({screen_info['monitor_count']}).",
-                details="Stepwise operates on the primary display. Ensure the target app is on the primary monitor.",
+                details=(
+                    "Without a search region, image clicks and waits search the primary monitor only "
+                    "(wait-until-gone and failure screenshots cover all monitors). "
+                    "Use F9 to capture a region on another monitor."
+                ),
                 code="MULTI_MONITOR",
                 params={"count": screen_info["monitor_count"]},
             )

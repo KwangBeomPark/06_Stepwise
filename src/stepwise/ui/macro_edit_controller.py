@@ -568,6 +568,7 @@ class MacroEditController:
                 target_path,
                 confidence=action.confidence or 0.8,
                 region=action.region,
+                all_monitors=(action.type == "wait_image_gone"),
             )
             if match_res and match_res.found:
                 w.status_bar.showMessage(
@@ -703,8 +704,11 @@ class MacroEditController:
             w._update_window_title()
             w.status_bar.showMessage(Strings.STATUS_CAPTURED_IMAGE.format(path=rel_img))
 
+        region_padding = 40 if (target == "action" and act.type == "wait_image_gone") else 0
         w.overlay = mw_mod.CaptureOverlay(
-            mode="region", images_dir=os.path.join(w._package_dir, "images")
+            mode="region",
+            images_dir=os.path.join(w._package_dir, "images"),
+            region_padding=region_padding,
         )
         w.overlay.region_captured.connect(_on_captured)
         w.overlay.capture_failed.connect(

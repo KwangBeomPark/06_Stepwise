@@ -20,7 +20,7 @@ import numpy as np
 
 from stepwise.engine.errors import StepFailure
 from stepwise.engine.timing import ExecutionController
-from stepwise.services.screen import capture_screen
+from stepwise.services.screen import capture_screen, capture_virtual_screen
 
 
 @dataclass
@@ -59,6 +59,8 @@ def match_template_in_frame(
     confidence_threshold: float = 0.95,
     *,
     frame_is_region: bool | None = None,
+    origin_x: int = 0,
+    origin_y: int = 0,
 ) -> MatchResult:
     """Match template in frame using TM_CCOEFF_NORMED.
 
@@ -98,7 +100,7 @@ def match_template_in_frame(
             height=th,
         )
 
-    offset_x, offset_y = 0, 0
+    offset_x, offset_y = int(origin_x), int(origin_y)
     if region is not None:
         rx, ry, rw, rh = region
         h_f, w_f = gray_frame.shape[:2]
@@ -160,16 +162,24 @@ def find_image_on_screen(
     template_path: str,
     confidence: float = 0.95,
     region: Sequence[int] | None = None,
+    *,
+    all_monitors: bool = False,
 ) -> MatchResult:
     """Capture screen and perform a single template match."""
     template = load_template_image(template_path)
-    frame = capture_screen(region=region)
+    origin_x, origin_y = 0, 0
+    if region is None and all_monitors:
+        frame, origin_x, origin_y = capture_virtual_screen()
+    else:
+        frame = capture_screen(region=region)
     return match_template_in_frame(
         frame,
         template,
         region=region,
         confidence_threshold=confidence,
         frame_is_region=region is not None,
+        origin_x=origin_x,
+        origin_y=origin_y,
     )
 
 
@@ -266,10 +276,17 @@ def poll_until_disappears(
     grace_deadline = now + appear_grace
     has_appeared = False
 
+    def _grab_for_disappear() -> np.ndarray:
+        if region is not None:
+            return capture_screen(region=region)
+        # Regionless wait_image_gone scans all monitors so secondary-monitor overlays
+        # never produce false "gone" success. ScreenUnavailableError propagates.
+        return capture_screen(region=None, monitor_index=0)
+
     while time.time() <= grace_deadline:
         if controller:
             controller.check_abort(row_number)
-        frame = capture_screen(region=region)
+        frame = _grab_for_disappear()
         res = match_template_in_frame(
             frame,
             template,
@@ -286,7 +303,7 @@ def poll_until_disappears(
             time.sleep(min(poll_interval, 0.1))
 
     if appear_grace == 0.0 and not has_appeared:
-        frame = capture_screen(region=region)
+        frame = _grab_for_disappear()
         res = match_template_in_frame(
             frame,
             template,
@@ -307,7 +324,7 @@ def poll_until_disappears(
     while True:
         if controller:
             controller.check_abort(row_number)
-        frame = capture_screen(region=region)
+        frame = _grab_for_disappear()
         res = match_template_in_frame(
             frame,
             template,

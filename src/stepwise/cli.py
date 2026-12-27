@@ -122,10 +122,17 @@ def main() -> None:
         try:
             hotkeys.start()
             vk_f12 = VK_MAP.get("f12", 0x7B)
-            hotkeys.register_hotkey(vk_f12, 0, callback=controller.stop)
+            if not hotkeys.register_hotkey(vk_f12, 0, callback=controller.stop):
+                raise RuntimeError("F12 registration was unsuccessful")
             print("Emergency stop hotkey (F12) active.")
         except Exception as e:
-            print(f"Warning: Could not register F12 global hotkey: {e}")
+            try:
+                hotkeys.stop()
+            except Exception:
+                pass
+            print(f"Error: Could not register emergency stop hotkey (F12): {e}")
+            print("Aborting execution for safety.")
+            sys.exit(1)
 
         speed = SpeedMode.from_string(args.speed)
 

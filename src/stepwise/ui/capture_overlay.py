@@ -44,7 +44,12 @@ class CaptureOverlay(QWidget):
     _element_inspected = Signal(int, int, int, object)
 
     def __init__(
-        self, mode: str = "pick", images_dir: str = "images", parent: QWidget | None = None
+        self,
+        mode: str = "pick",
+        images_dir: str = "images",
+        parent: QWidget | None = None,
+        *,
+        region_padding: int = 0,
     ) -> None:
         super().__init__(
             parent,
@@ -52,6 +57,7 @@ class CaptureOverlay(QWidget):
         )
         self.mode = mode  # "pick", "region", or "element"
         self.images_dir = images_dir
+        self._region_padding = max(0, int(region_padding))
         if self.mode == "region":
             os.makedirs(self.images_dir, exist_ok=True)
 
@@ -434,8 +440,18 @@ class CaptureOverlay(QWidget):
             self.capture_failed.emit(str(e))
             return
         rel_path = f"images/{filename}"
+        frame_h, frame_w = self._frame.shape[:2]
+        pad = self._region_padding
+        if pad > 0:
+            rx1 = max(0, x - pad)
+            ry1 = max(0, y - pad)
+            rx2 = min(frame_w, x + w + pad)
+            ry2 = min(frame_h, y + h + pad)
+            reg_x, reg_y, reg_w, reg_h = rx1, ry1, rx2 - rx1, ry2 - ry1
+        else:
+            reg_x, reg_y, reg_w, reg_h = x, y, w, h
         ox, oy = getattr(self, "_phys_origin", (0, 0))
-        self.region_captured.emit(rel_path, [x + ox, y + oy, w, h])
+        self.region_captured.emit(rel_path, [reg_x + ox, reg_y + oy, reg_w, reg_h])
 
     def _physical_rect(self, rect: QRect) -> QRect:
         """Map a logical Qt rectangle to the captured frame's physical pixels."""

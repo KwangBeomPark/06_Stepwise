@@ -616,13 +616,28 @@ def test_ux_wave1_opus56_hardening(qtbot, tmp_path, monkeypatch):
     reloaded_abs, _ = load_package(str(swm_abs_out))
     assert reloaded_abs.per_row[0].image.startswith("images/")
 
-    # Delete image step -> Save As .json -> Undo -> image still exists & saves cleanly
-    json_out = tmp_path / "out_dir" / "UndoSafe.json"
+    # Save As rejects .json (must use .swm); delete image step -> Save As .swm -> Undo preserves image
+    json_out = tmp_path / "out_dir" / "Blocked.json"
+    swm_undo_out = lib_dir / "UndoSafe.swm"
+    swm_warns: list[str] = []
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            "stepwise.ui.main_window.QFileDialog.getSaveFileName",
+            lambda *_a, **_kw: (str(json_out), "Stepwise Macro (*.swm)"),
+        )
+        mp.setattr(
+            "stepwise.ui.main_window.QMessageBox.warning",
+            lambda _p, _t, msg, *_a, **_kw: swm_warns.append(msg),
+        )
+        assert win2.save_current_macro_as() is False
+    assert swm_warns == [Strings.SWM_ONLY_SAVE_MSG]
+    assert not json_out.exists()
+
     win2._on_request_delete_action(win2._current_macro.per_row[0])
     with monkeypatch.context() as mp:
         mp.setattr(
             "stepwise.ui.main_window.QFileDialog.getSaveFileName",
-            lambda *_a, **_kw: (str(json_out), "JSON Macro (*.json)"),
+            lambda *_a, **_kw: (str(swm_undo_out), "Stepwise Macro (*.swm)"),
         )
         assert win2.save_current_macro_as() is True
     win2._undo_edit()
@@ -687,8 +702,8 @@ def test_ux_wave1_opus56_hardening(qtbot, tmp_path, monkeypatch):
         def start(self) -> None:
             pass
 
-        def register_hotkey(self, *_a: object, **_kw: object) -> None:
-            pass
+        def register_hotkey(self, *_a: object, **_kw: object) -> int:
+            return 1
 
         def stop(self) -> None:
             pass

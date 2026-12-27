@@ -170,7 +170,7 @@ def test_cli_uses_explicit_or_saved_results_directory(tmp_path, monkeypatch, ove
         cli,
         "GlobalHotkeyManager",
         lambda: SimpleNamespace(
-            start=lambda: None, stop=lambda: None, register_hotkey=lambda *args, **kwargs: None
+            start=lambda: None, stop=lambda: None, register_hotkey=lambda *args, **kwargs: 1
         ),
     )
     captured = []

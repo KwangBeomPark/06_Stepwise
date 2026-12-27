@@ -645,6 +645,32 @@ class MacroDocumentController:
         )
         return True
 
+    def _require_swm_save_path(self, path: str, title: str) -> str | None:
+        import stepwise.ui.main_window as mw_mod
+
+        cleaned = path.strip()
+        if not cleaned:
+            return None
+        ext = os.path.splitext(cleaned)[1].lower()
+        if not ext:
+            candidate = f"{cleaned}.swm"
+            if os.path.exists(candidate):
+                ans = mw_mod.QMessageBox.question(
+                    self._win,
+                    title,
+                    Strings.SWM_OVERWRITE_CONFIRM_MSG.format(name=os.path.basename(candidate)),
+                    mw_mod.QMessageBox.StandardButton.Yes
+                    | mw_mod.QMessageBox.StandardButton.No,
+                    mw_mod.QMessageBox.StandardButton.No,
+                )
+                if ans != mw_mod.QMessageBox.StandardButton.Yes:
+                    return None
+            return candidate
+        if ext != ".swm":
+            mw_mod.QMessageBox.warning(self._win, title, Strings.SWM_ONLY_SAVE_MSG)
+            return None
+        return cleaned
+
     def save_current_macro(self) -> bool:
         import stepwise.ui.main_window as mw_mod
 
@@ -653,15 +679,19 @@ class MacroDocumentController:
         w._flush_property_undo()
         path = w._current_macro_path
         if not path or w._current_macro_read_only:
-            path, _ = mw_mod.QFileDialog.getSaveFileName(
+            chosen, _ = mw_mod.QFileDialog.getSaveFileName(
                 w, Strings.SAVE_MACRO_DIALOG_TITLE, w._library_dir, "Stepwise Macro (*.swm)"
             )
-            if not path:
+            if not chosen:
                 return False
+            validated = self._require_swm_save_path(chosen, Strings.SAVE_MACRO_DIALOG_TITLE)
+            if not validated:
+                return False
+            path = validated
         return self._save_macro_to_path(path)
 
     def save_current_macro_as(self) -> bool:
-        """Save the active macro to a user-chosen .swm or .json path and switch to it."""
+        """Save the active macro to a user-chosen .swm path and switch to it."""
         import stepwise.ui.main_window as mw_mod
 
         w = self._win
@@ -674,12 +704,15 @@ class MacroDocumentController:
             if w._current_macro_path
             else w._library_dir
         )
-        path, _ = mw_mod.QFileDialog.getSaveFileName(
+        chosen, _ = mw_mod.QFileDialog.getSaveFileName(
             w,
             Strings.MENU_SAVE_AS,
             default_dir,
-            "Stepwise Macro (*.swm);;JSON Macro (*.json)",
+            "Stepwise Macro (*.swm)",
         )
+        if not chosen:
+            return False
+        path = self._require_swm_save_path(chosen, Strings.MENU_SAVE_AS)
         if not path:
             return False
         return self._save_macro_to_path(path)
@@ -790,12 +823,15 @@ class MacroDocumentController:
         )
         default_dir = os.path.expanduser("~")
         default_path = os.path.join(default_dir, f"{safe_stem}.swm")
-        dest_path, _ = mw_mod.QFileDialog.getSaveFileName(
+        chosen_dest, _ = mw_mod.QFileDialog.getSaveFileName(
             w,
             Strings.EXPORT_MACRO_TITLE,
             default_path,
             "Stepwise Macro (*.swm)",
         )
+        if not chosen_dest:
+            return False
+        dest_path = self._require_swm_save_path(chosen_dest, Strings.EXPORT_MACRO_TITLE)
         if not dest_path:
             return False
         if w._current_macro_path and os.path.normcase(
